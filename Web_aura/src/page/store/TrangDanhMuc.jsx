@@ -20,15 +20,13 @@ const DANH_SACH_SIZE = ['S', 'M', 'L', 'XL', 'XXL'];
 const DANH_SACH_MAU = [
   { hex: '#000000', aliases: ['#000000', '#111111'], ten: 'Đen' },
   { hex: '#FFFFFF', aliases: ['#FFFFFF', '#F5F5F4'], ten: 'Trắng' },
-  { hex: '#71717A', aliases: ['#71717A'], ten: 'Xám' },
   { hex: '#E4D8C9', aliases: ['#E4D8C9', '#D6CCC2'], ten: 'Be' },
-  { hex: '#6B3E3E', aliases: ['#6B3E3E'], ten: 'Nâu' },
 ];
 
 const BANNER_BY_ROOT = {
-  nam: '/img/nam/banner-nam.jpg',
-  nu: '/img/nu/banner-nu.jpg',
-  'phu-kien': '/img/phu-kien/banner-phu-kien.jpg',
+  nam: '/img/nam/den/thun_den_truoc.png',
+  nu: '/img/nu/be/polo_be_truoc.png',
+  'phu-kien': '/img/phu-kien/phukien_tui.png',
 };
 
 const PRICE_RANGES_DEFAULT = [
@@ -379,7 +377,7 @@ export default function TrangDanhMuc({
     displayCategory?.MoTa ||
     'Toàn bộ thiết kế tối giản Nam, Nữ và Phụ kiện từ AURA Studio';
   const bannerImg =
-    (activeRoot && BANNER_BY_ROOT[activeRoot.Slug]) || '/img/nam/banner-nam.jpg';
+    (activeRoot && BANNER_BY_ROOT[activeRoot.Slug]) || '/img/nam/den/thun_den_truoc.png';
 
   return (
     <div className="tdm-page">
@@ -633,11 +631,11 @@ export default function TrangDanhMuc({
                   >
                     <div className="tdm-card-img-wrap">
                       <img
-                        src={resolveImageUrl(sp.AnhDaiDien) || '/img/sp1.png'}
+                        src={resolveImageUrl(sp.AnhDaiDien) || '/img/nam/den/thun_den_truoc.png'}
                         alt={sp.TenSanPham}
                         onError={(e) => {
                           e.currentTarget.onerror = null;
-                          e.currentTarget.src = '/img/sp1.png';
+                          e.currentTarget.src = '/img/nam/den/thun_den_truoc.png';
                         }}
                       />
 
@@ -673,7 +671,7 @@ export default function TrangDanhMuc({
                             productId: sp.MaSanPham,
                             ten: sp.TenSanPham,
                             gia: sp.GiaBan,
-                            anh: resolveImageUrl(sp.AnhDaiDien) || '/img/sp1.png',
+                            anh: resolveImageUrl(sp.AnhDaiDien) || '/img/nam/den/thun_den_truoc.png',
                             size: sp.sizes?.[0] || null,
                           });
                         }}

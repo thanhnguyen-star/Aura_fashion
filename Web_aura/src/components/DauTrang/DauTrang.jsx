@@ -14,9 +14,9 @@ import {
 import './DauTrang.css'
 
 const ROOT_BANNER_IMAGE = {
-  nam: '/img/nam/banner-nam.jpg',
-  nu: '/img/nu/banner-nu.jpg',
-  'phu-kien': '/img/phu-kien/banner-phu-kien.jpg',
+  nam: '/img/nam/den/thun_den_truoc.png',
+  nu: '/img/nu/be/polo_be_truoc.png',
+  'phu-kien': '/img/phu-kien/phukien_tui.png',
 }
 
 function IconDonHang() {
@@ -116,7 +116,7 @@ export default function DauTrang({
       image:
         ROOT_BANNER_IMAGE[cat.Slug] ||
         cat.AnhBia ||
-        '/img/nam/banner-nam.jpg',
+        '/img/nam/den/thun_den_truoc.png',
       eyebrow: cat.Slug === 'phu-kien' ? 'Điểm nhấn' : 'Bộ sưu tập',
       title:
         cat.Slug === 'nam' || cat.Slug === 'nu'

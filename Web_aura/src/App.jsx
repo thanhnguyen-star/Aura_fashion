@@ -27,35 +27,232 @@ import ProtectedRoute from './components/ProtectedRoute/ProtectedRoute.jsx'
 
 import './App.css'
 
+const NAV_STORAGE_KEY = 'aura_nav_state'
+const CART_STORAGE_KEY = 'aura_cart_items'
+const VALID_VIEWS = new Set([
+  'store',
+  'category',
+  'product-detail',
+  'login',
+  'admin',
+  'checkout',
+  'profile',
+  'my-orders',
+])
+const VALID_ADMIN_TABS = new Set([
+  'dashboard',
+  'products',
+  'categories',
+  'print-templates',
+  'orders',
+  'customers',
+])
+const ROUTE_HASH_PREFIXES = [
+  '#san-pham',
+  '#chi-tiet/',
+  '#ho-so',
+  '#don-hang',
+  '#thanh-toan',
+  '#dang-nhap',
+  '#admin',
+]
+
+function isRouteHash(hash = '') {
+  return ROUTE_HASH_PREFIXES.some((prefix) => hash === prefix || hash.startsWith(prefix))
+}
+
+function parseHashRoute(hash = '') {
+  if (!hash) return null
+  if (hash === '#san-pham') return { view: 'category' }
+  if (hash.startsWith('#chi-tiet/')) {
+    const id = Number(hash.slice('#chi-tiet/'.length))
+    if (Number.isInteger(id) && id > 0) return { view: 'product-detail', selectedProductId: id }
+  }
+  if (hash === '#ho-so') return { view: 'profile' }
+  if (hash === '#don-hang') return { view: 'my-orders' }
+  if (hash === '#thanh-toan') return { view: 'checkout' }
+  if (hash === '#dang-nhap') return { view: 'login' }
+  if (hash === '#admin' || hash.startsWith('#admin/')) {
+    const tab = hash.slice('#admin/'.length)
+    return {
+      view: 'admin',
+      adminTab: VALID_ADMIN_TABS.has(tab) ? tab : 'dashboard',
+    }
+  }
+  return null
+}
+
+function loadInitialNavState(currentUser) {
+  let stored = {}
+  try {
+    const raw = sessionStorage.getItem(NAV_STORAGE_KEY)
+    if (raw) stored = JSON.parse(raw) || {}
+  } catch {
+    stored = {}
+  }
+
+  const fromHash = parseHashRoute(window.location.hash)
+  let view = fromHash?.view || (VALID_VIEWS.has(stored.view) ? stored.view : 'store')
+
+  if (view === 'admin' && currentUser?.vaiTro !== 'QUAN_TRI') {
+    view = currentUser ? 'store' : 'login'
+  }
+
+  const selectedProductId =
+    fromHash?.selectedProductId ||
+    (Number(stored.selectedProductId) > 0 ? Number(stored.selectedProductId) : 1)
+
+  const selectedCategory =
+    fromHash?.view === 'category' && stored.view !== 'category'
+      ? 'all'
+      : stored.selectedCategory || (window.location.hash === '#san-pham' ? 'all' : 'nam')
+
+  const adminTab =
+    fromHash?.adminTab ||
+    (VALID_ADMIN_TABS.has(stored.adminTab) ? stored.adminTab : 'dashboard')
+
+  return {
+    view,
+    selectedProductId,
+    selectedCategory,
+    catalogSub: stored.catalogSub || 'all',
+    catalogSort: stored.catalogSort || 'popular',
+    featuredCategory: stored.featuredCategory || 'ALL',
+    adminTab,
+    productsInitialCategoryId: stored.productsInitialCategoryId ?? null,
+    ordersInitialStatus: stored.ordersInitialStatus || 'all',
+  }
+}
+
+function loadInitialCart() {
+  try {
+    const raw = sessionStorage.getItem(CART_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 export default function App() {
   const { currentUser, setCurrentUser, logout } = useAuth()
-  const [gioHang, setGioHang] = useState([])
+  const [gioHang, setGioHang] = useState(loadInitialCart)
   const [dangMoGioHang, setDangMoGioHang] = useState(false)
 
-  // Điều hướng màn hình
-  const [view, setView] = useState(() =>
-    window.location.hash === '#san-pham' ? 'category' : 'store',
-  ) // 'store' | 'category' | 'product-detail' | 'login' | 'admin' | 'checkout' | 'profile' | 'my-orders'
-  const [selectedProductId, setSelectedProductId] = useState(1)
-  const [selectedCategory, setSelectedCategory] = useState(() =>
-    window.location.hash === '#san-pham' ? 'all' : 'nam',
-  )
-  const [catalogSub, setCatalogSub] = useState('all')
-  const [catalogSort, setCatalogSort] = useState('popular')
+  // Điều hướng màn hình (lưu qua URL hash & sessionStorage để F5 giữ nguyên trang)
+  const [initialNav] = useState(() => loadInitialNavState(currentUser))
+  const [view, setView] = useState(initialNav.view) // 'store' | 'category' | 'product-detail' | 'login' | 'admin' | 'checkout' | 'profile' | 'my-orders'
+  const [selectedProductId, setSelectedProductId] = useState(initialNav.selectedProductId)
+  const [selectedCategory, setSelectedCategory] = useState(initialNav.selectedCategory)
+  const [catalogSub, setCatalogSub] = useState(initialNav.catalogSub)
+  const [catalogSort, setCatalogSort] = useState(initialNav.catalogSort)
   const [catalogNavKey, setCatalogNavKey] = useState(0)
-  const [featuredCategory, setFeaturedCategory] = useState('ALL')
+  const [featuredCategory, setFeaturedCategory] = useState(initialNav.featuredCategory)
   const [storeCategoryTree, setStoreCategoryTree] = useState([])
   const [storeRefreshKey, setStoreRefreshKey] = useState(0)
-  const [adminTab, setAdminTab] = useState('dashboard')
-  const [productsInitialCategoryId, setProductsInitialCategoryId] = useState(null)
+  const [adminTab, setAdminTab] = useState(initialNav.adminTab)
+  const [productsInitialCategoryId, setProductsInitialCategoryId] = useState(
+    initialNav.productsInitialCategoryId,
+  )
   const [productsNavKey, setProductsNavKey] = useState(0)
-  const [ordersInitialStatus, setOrdersInitialStatus] = useState('all')
+  const [ordersInitialStatus, setOrdersInitialStatus] = useState(initialNav.ordersInitialStatus)
   const [ordersNavKey, setOrdersNavKey] = useState(0)
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
   const [authModalKey, setAuthModalKey] = useState(0)
   const [authModalMode, setAuthModalMode] = useState('login')
   const [sessionNotice, setSessionNotice] = useState('')
   const [isSearchOpen, setIsSearchOpen] = useState(false)
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(gioHang))
+    } catch {
+      // ignore storage errors
+    }
+  }, [gioHang])
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        NAV_STORAGE_KEY,
+        JSON.stringify({
+          view,
+          selectedProductId,
+          selectedCategory,
+          catalogSub,
+          catalogSort,
+          featuredCategory,
+          adminTab,
+          productsInitialCategoryId,
+          ordersInitialStatus,
+        }),
+      )
+    } catch {
+      // ignore storage errors
+    }
+
+    let targetHash = null
+    if (view === 'category') targetHash = '#san-pham'
+    else if (view === 'product-detail') targetHash = `#chi-tiet/${selectedProductId}`
+    else if (view === 'profile') targetHash = '#ho-so'
+    else if (view === 'my-orders') targetHash = '#don-hang'
+    else if (view === 'checkout') targetHash = '#thanh-toan'
+    else if (view === 'login') targetHash = '#dang-nhap'
+    else if (view === 'admin') targetHash = `#admin/${adminTab}`
+
+    if (targetHash) {
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}${targetHash}`,
+        )
+      }
+    } else if (isRouteHash(window.location.hash)) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`,
+      )
+    }
+  }, [
+    view,
+    selectedProductId,
+    selectedCategory,
+    catalogSub,
+    catalogSort,
+    featuredCategory,
+    adminTab,
+    productsInitialCategoryId,
+    ordersInitialStatus,
+  ])
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash)
+      if (!parsed) {
+        if (
+          !window.location.hash ||
+          window.location.hash === '#trang-chu' ||
+          window.location.hash === '#ca-nhan-hoa' ||
+          window.location.hash === '#danh-muc'
+        ) {
+          setView('store')
+        }
+        return
+      }
+      if (parsed.view === 'admin' && currentUser?.vaiTro !== 'QUAN_TRI') {
+        setView(currentUser ? 'store' : 'login')
+        return
+      }
+      if (parsed.selectedProductId) setSelectedProductId(parsed.selectedProductId)
+      if (parsed.adminTab) setAdminTab(parsed.adminTab)
+      setView(parsed.view)
+    }
+
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [currentUser])
 
   const openLoginModal = (notice = '', mode = 'login') => {
     setSessionNotice(notice)
@@ -123,7 +320,7 @@ export default function App() {
         ten: sanPham.name || sanPham.ten || 'Áo thun AURA',
         gia: Number(sanPham.price || sanPham.gia || 0),
         soLuong: Number(sanPham.quantity || sanPham.soLuong || 1),
-        anh: sanPham.printImage || sanPham.productImage || sanPham.anh || '/img/sp1.png',
+        anh: sanPham.printImage || sanPham.productImage || sanPham.anh || '/img/nam/den/thun_den_truoc.png',
         size: sanPham.size || null,
         color: sanPham.color || null,
         printTemplate: sanPham.printTemplate || null,
@@ -338,6 +535,7 @@ export default function App() {
             onUpdateCart={setGioHang}
             onBackToStore={() => setView('store')}
             currentUser={currentUser}
+            onUpdateUser={(updated) => setCurrentUser(updated)}
             onViewOrders={() => setView('my-orders')}
           />
         </ProtectedRoute>

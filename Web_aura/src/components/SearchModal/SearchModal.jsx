@@ -122,7 +122,7 @@ export default function SearchModal({
                 const id = sp.MaSanPham || sp.id;
                 const ten = sp.TenSanPham || sp.ten;
                 const gia = sp.GiaBan || sp.gia;
-                const anh = resolveImageUrl(sp.AnhDaiDien || sp.anh) || '/img/sp1.png';
+                const anh = resolveImageUrl(sp.AnhDaiDien || sp.anh) || '/img/nam/den/thun_den_truoc.png';
                 const hoTroIn = Boolean(sp.HoTroIn);
 
                 return (

@@ -32,6 +32,7 @@ const upload = multer({
 });
 
 router.get('/', requireAdmin, productsController.getProducts);
+router.get('/img-library', requireAdmin, productsController.getImageLibrary);
 router.post(
   '/upload-image',
   requireAdmin,
@@ -43,6 +44,7 @@ router.post(
   },
   productsController.uploadProductImage
 );
+router.get('/:id/images', requireAdmin, productsController.getProductImages);
 router.post('/', requireAdmin, productsController.createProduct);
 router.put('/:id', requireAdmin, productsController.updateProduct);
 router.delete('/:id', requireAdmin, productsController.deleteProduct);

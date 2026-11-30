@@ -11,7 +11,7 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { getAuthToken, triggerUnauthorizedLogout } from '../../utils/api';
+import { API_BASE, getAuthToken, saveAuthSession, triggerUnauthorizedLogout } from '../../utils/api';
 import '../css/checkoutWizard.css';
 
 function formatCurrency(val) {
@@ -23,20 +23,25 @@ export default function CheckoutWizard({
   onUpdateCart,
   onBackToStore,
   currentUser,
+  onUpdateUser,
 }) {
   const [step, setStep] = useState(1); // 1: Cart | 2: Shipping/Payment | 3: Complete
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
   const [completedOrder, setCompletedOrder] = useState(null);
 
-  // Form giao nhận
+  // Form giao nhận (tự động đồng bộ từ hồ sơ hội viên nếu người dùng chưa tự sửa)
   const [formData, setFormData] = useState({
-    tenNguoiNhan: currentUser?.hoTen || '',
-    dienThoaiNhan: currentUser?.soDienThoai || '',
-    diaChiGiao: '',
+    tenNguoiNhan: null,
+    dienThoaiNhan: null,
+    diaChiGiao: null,
     ghiChu: '',
     phuongThuc: 'COD', // 'COD' | 'QR'
   });
+
+  const resolvedTenNguoiNhan = formData.tenNguoiNhan ?? currentUser?.hoTen ?? '';
+  const resolvedDienThoaiNhan = formData.dienThoaiNhan ?? currentUser?.soDienThoai ?? '';
+  const resolvedDiaChiGiao = formData.diaChiGiao ?? currentUser?.diaChi ?? '';
 
   // Đồng hồ đếm ngược 15 phút cho VietQR
   const [countdown, setCountdown] = useState(15 * 60);
@@ -91,7 +96,7 @@ export default function CheckoutWizard({
     e.preventDefault();
     setOrderError('');
 
-    if (!formData.tenNguoiNhan.trim() || !formData.dienThoaiNhan.trim() || !formData.diaChiGiao.trim()) {
+    if (!resolvedTenNguoiNhan.trim() || !resolvedDienThoaiNhan.trim() || !resolvedDiaChiGiao.trim()) {
       setOrderError('Vui lòng điền đầy đủ họ tên, số điện thoại và địa chỉ nhận hàng.');
       return;
     }
@@ -106,9 +111,9 @@ export default function CheckoutWizard({
 
       const token = getAuthToken();
       const payload = {
-        tenNguoiNhan: formData.tenNguoiNhan,
-        dienThoaiNhan: formData.dienThoaiNhan,
-        diaChiGiao: formData.diaChiGiao,
+        tenNguoiNhan: resolvedTenNguoiNhan,
+        dienThoaiNhan: resolvedDienThoaiNhan,
+        diaChiGiao: resolvedDiaChiGiao,
         ghiChu: formData.ghiChu,
         phuongThuc: formData.phuongThuc,
         items: cartItems.map((item) => ({
@@ -125,7 +130,7 @@ export default function CheckoutWizard({
         })),
       };
 
-      const res = await fetch('http://localhost:5000/api/store/orders', {
+      const res = await fetch(`${API_BASE}/api/store/orders`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -143,6 +148,13 @@ export default function CheckoutWizard({
 
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Không thể tạo đơn hàng');
+      }
+
+      // Nếu hồ sơ chưa có địa chỉ mặc định, đồng bộ luôn địa chỉ vừa đặt hàng
+      if (currentUser && !currentUser.diaChi && resolvedDiaChiGiao.trim()) {
+        const updatedUser = { ...currentUser, diaChi: resolvedDiaChiGiao.trim() };
+        saveAuthSession(null, updatedUser);
+        onUpdateUser?.(updatedUser);
       }
 
       // Xóa giỏ hàng sau khi đặt thành công
@@ -203,7 +215,7 @@ export default function CheckoutWizard({
                 <div className="cw-cart-items-box">
                   {cartItems.map((item) => (
                     <div className="cw-cart-item" key={item.id}>
-                      <img src={item.anh || '/img/sp1.png'} alt={item.ten} className="cw-item-img" />
+                      <img src={item.anh || '/img/nam/den/thun_den_truoc.png'} alt={item.ten} className="cw-item-img" />
 
                       <div className="cw-item-info">
                         <h3 className="cw-item-title">{item.ten}</h3>
@@ -320,7 +332,7 @@ export default function CheckoutWizard({
                       required
                       placeholder="Nguyễn Văn A"
                       className="cw-input"
-                      value={formData.tenNguoiNhan}
+                      value={resolvedTenNguoiNhan}
                       onChange={(e) => setFormData({ ...formData, tenNguoiNhan: e.target.value })}
                     />
                   </div>
@@ -331,7 +343,7 @@ export default function CheckoutWizard({
                       required
                       placeholder="0918 420 899"
                       className="cw-input"
-                      value={formData.dienThoaiNhan}
+                      value={resolvedDienThoaiNhan}
                       onChange={(e) => setFormData({ ...formData, dienThoaiNhan: e.target.value })}
                     />
                   </div>
@@ -344,7 +356,7 @@ export default function CheckoutWizard({
                     required
                     placeholder="Số nhà, tên đường, Phường/Xã, Quận/Huyện, Tỉnh/TP"
                     className="cw-input"
-                    value={formData.diaChiGiao}
+                    value={resolvedDiaChiGiao}
                     onChange={(e) => setFormData({ ...formData, diaChiGiao: e.target.value })}
                   />
                 </div>
@@ -374,7 +386,7 @@ export default function CheckoutWizard({
                       name="paymentMethod"
                       className="cw-pay-radio"
                       checked={formData.phuongThuc === 'COD'}
-                      onChange={() => {}}
+                      onChange={() => { }}
                     />
                     <div className="cw-pay-meta">
                       <div className="cw-pay-name">
@@ -394,7 +406,7 @@ export default function CheckoutWizard({
                       name="paymentMethod"
                       className="cw-pay-radio"
                       checked={formData.phuongThuc === 'QR'}
-                      onChange={() => {}}
+                      onChange={() => { }}
                     />
                     <div className="cw-pay-meta">
                       <div className="cw-pay-name">
@@ -517,7 +529,7 @@ export default function CheckoutWizard({
               </div>
             )}
 
-            {/* SCREEN 14 FIGMA: XÁC NHẬN COD */}
+
             {completedOrder.phuongThuc === 'COD' && (
               <div style={{ background: '#f4f4f5', borderRadius: '6px', padding: '16px', margin: '20px 0', textAlign: 'left', fontSize: '13px' }}>
                 <div style={{ fontWeight: 700, marginBottom: '6px' }}>Thông Tin Giao Nhận COD:</div>

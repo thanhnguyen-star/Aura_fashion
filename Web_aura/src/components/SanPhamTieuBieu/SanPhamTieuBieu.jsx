@@ -130,7 +130,7 @@ export default function SanPhamTieuBieu({
               const id = sanPham.MaSanPham || sanPham.id
               const ten = sanPham.TenSanPham || sanPham.ten
               const gia = sanPham.GiaBan || sanPham.gia
-              const anh = resolveImageUrl(sanPham.AnhDaiDien || sanPham.anh) || '/img/sp1.png'
+              const anh = resolveImageUrl(sanPham.AnhDaiDien || sanPham.anh) || '/img/nam/den/thun_den_truoc.png'
               const nhan = sanPham.HoTroIn ? 'In theo mẫu' : sanPham.nhan || 'Mới'
 
               return (

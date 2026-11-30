@@ -147,7 +147,7 @@ async function getProductDetail(req, res) {
 
     // Danh sách ảnh sản phẩm
     const imagesSql = `
-      SELECT MaAnh, DuongDan, ThuTu
+      SELECT MaAnh, MaMauSac, DuongDan, COALESCE(MatAnh, 'truoc') AS MatAnh, ThuTu
       FROM AnhSanPham
       WHERE MaSanPham = ?
       ORDER BY ThuTu ASC
@@ -488,6 +488,14 @@ async function createOrder(req, res) {
       }
     }
 
+    // Nếu tài khoản đặt hàng chưa có địa chỉ mặc định trong hồ sơ, lưu địa chỉ giao vừa nhập
+    if (req.user?.maTaiKhoan && diaChiGiao.trim()) {
+      await conn.query(
+        "UPDATE TaiKhoan SET DiaChi = ? WHERE MaTaiKhoan = ? AND (DiaChi IS NULL OR TRIM(DiaChi) = '')",
+        [diaChiGiao.trim(), accountId]
+      );
+    }
+
     await conn.commit();
 
     // Dữ liệu chuyển khoản VietQR nếu chọn QR
@@ -591,7 +599,7 @@ async function getMyOrders(req, res) {
         ct.SoLuong,
         ct.ThanhTien,
         ms.MaHex AS MaMauHex,
-        COALESCE(anh.DuongDan, '/img/sp1.png') AS AnhSanPham,
+        COALESCE(anh.DuongDan, '/img/nam/den/thun_den_truoc.png') AS AnhSanPham,
         m.MaMauIn,
         m.TenMauIn,
         m.DuongDanPNG AS DuongDanMauIn,
@@ -724,7 +732,7 @@ async function getMyOrderDetail(req, res) {
         ct.SoLuong,
         ct.ThanhTien,
         ms.MaHex AS MaMauHex,
-        COALESCE(anh.DuongDan, '/img/sp1.png') AS AnhSanPham,
+        COALESCE(anh.DuongDan, '/img/nam/den/thun_den_truoc.png') AS AnhSanPham,
         m.MaMauIn,
         m.TenMauIn,
         m.DuongDanPNG AS DuongDanMauIn,

@@ -1,7 +1,12 @@
+const fs = require('fs');
+const path = require('path');
 const pool = require('../db');
 const { buildCategoryTree, getDescendantIds } = require('../utils/categoryTree');
 
 const LOW_STOCK_THRESHOLD = 5;
+const PUBLIC_IMG_DIR = path.join(__dirname, '..', '..', 'Web_aura', 'public', 'img');
+const ALLOWED_IMAGE_FACES = new Set(['truoc', 'sau', 'zoom']);
+const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
 function isPrintEligibleCategory(catRow) {
   if (!catRow) return false;
@@ -13,6 +18,12 @@ function isPrintEligibleCategory(catRow) {
   );
 }
 
+function isAccessoryCategory(catRow) {
+  if (!catRow) return false;
+  const txt = `${catRow.Slug || ''} ${catRow.ParentSlug || ''} ${catRow.ParentName || ''} ${catRow.TenDanhMuc || ''}`.toLowerCase();
+  return txt.includes('phu-kien') || txt.includes('phụ kiện');
+}
+
 async function validateLeafCategory(conn, maDanhMuc) {
   const catId = Number(maDanhMuc);
   if (!Number.isInteger(catId) || catId <= 0) {
@@ -22,7 +33,10 @@ async function validateLeafCategory(conn, maDanhMuc) {
   }
 
   const [[cat]] = await conn.query(
-    'SELECT MaDanhMuc, TenDanhMuc, Slug FROM DanhMuc WHERE MaDanhMuc = ?',
+    `SELECT dm.MaDanhMuc, dm.TenDanhMuc, dm.Slug, dmp.Slug AS ParentSlug
+     FROM DanhMuc dm
+     LEFT JOIN DanhMuc dmp ON dmp.MaDanhMuc = dm.MaDanhMucCha
+     WHERE dm.MaDanhMuc = ?`,
     [catId]
   );
   if (!cat) {
@@ -177,6 +191,271 @@ async function syncProductVariants(conn, productId, prodSku, variants = []) {
   }
 }
 
+async function syncProductImages(
+  conn,
+  productId,
+  { images, anhDaiDien = '', isAccessory = false, defaultColorId = null }
+) {
+  // Giữ tương thích ngược cho caller cũ chỉ gửi chuỗi anhDaiDien mà không gửi mảng images
+  if (!Array.isArray(images)) {
+    if (typeof anhDaiDien === 'string' && anhDaiDien.trim()) {
+      await conn.query(
+        `INSERT INTO AnhSanPham (MaSanPham, MaMauSac, DuongDan, MatAnh, ThuTu)
+         VALUES (?, NULL, ?, 'truoc', 1)
+         ON DUPLICATE KEY UPDATE DuongDan = VALUES(DuongDan)`,
+        [productId, anhDaiDien.trim()]
+      );
+    }
+    return;
+  }
+
+  const [existingRows] = await conn.query(
+    'SELECT MaAnh, MaMauSac FROM AnhSanPham WHERE MaSanPham = ?',
+    [productId]
+  );
+  const existingMap = new Map(existingRows.map((r) => [Number(r.MaAnh), r]));
+
+  const [variantColorRows] = await conn.query(
+    'SELECT DISTINCT MaMauSac FROM BienTheSanPham WHERE MaSanPham = ? AND DangKinhDoanh = 1',
+    [productId]
+  );
+  const variantColorIds = new Set(variantColorRows.map((r) => Number(r.MaMauSac)));
+
+  const [colorRows] = await conn.query('SELECT MaMauSac FROM MauSac');
+  const validColorIds = new Set(colorRows.map((r) => Number(r.MaMauSac)));
+
+  if (isAccessory && images.length > 1) {
+    const err = new Error('Sản phẩm phụ kiện chỉ sử dụng một ảnh chung.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const seenOrders = new Set();
+  const seenColorFaces = new Set();
+  const normalized = [];
+
+  for (let i = 0; i < images.length; i += 1) {
+    const item = images[i];
+    const duongDan = String(item?.duongDan || '').trim();
+    if (!duongDan) {
+      const err = new Error(`Ảnh dòng ${i + 1}: Đường dẫn ảnh không được để trống.`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const rawFace = String(item?.matAnh || 'truoc').trim().toLowerCase();
+    if (!ALLOWED_IMAGE_FACES.has(rawFace)) {
+      const err = new Error(`Ảnh "${duongDan}": Mặt ảnh không hợp lệ (chỉ nhận truoc, sau, zoom).`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const maAnh = item?.maAnh ? Number(item.maAnh) : null;
+    const existingRow = maAnh ? existingMap.get(maAnh) : null;
+    const thuTu = Number(item?.thuTu);
+
+    if (!Number.isInteger(thuTu) || thuTu < 1 || thuTu > 30000) {
+      const err = new Error('Thứ tự ảnh phải là số nguyên dương (từ 1 trở lên).');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (seenOrders.has(thuTu)) {
+      const err = new Error(
+        `Thứ tự ảnh ${thuTu} bị trùng. Mỗi ảnh của cùng một sản phẩm phải có thứ tự khác nhau.`
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+    seenOrders.add(thuTu);
+
+    let maMauSac = null;
+    let matAnh = rawFace;
+
+    if (isAccessory) {
+      maMauSac = null;
+      matAnh = 'truoc';
+    } else {
+      const rawColor =
+        item?.maMauSac !== null && item?.maMauSac !== undefined && item?.maMauSac !== ''
+          ? Number(item.maMauSac)
+          : null;
+
+      if (rawColor === null) {
+        // Cho phép giữ nguyên ảnh cũ chưa gắn màu nếu sản phẩm cũ chưa gán màu lại
+        if (!existingRow || existingRow.MaMauSac !== null) {
+          const err = new Error('Sản phẩm áo phải gắn ảnh với màu sắc có trong biến thể.');
+          err.statusCode = 400;
+          throw err;
+        }
+        maMauSac = null;
+        matAnh = 'truoc';
+      } else {
+        if (!validColorIds.has(rawColor)) {
+          const err = new Error('Màu sắc ảnh không hợp lệ.');
+          err.statusCode = 400;
+          throw err;
+        }
+        if (variantColorIds.size === 0 || !variantColorIds.has(rawColor)) {
+          const err = new Error(
+            'Chỉ được chọn ảnh cho những màu sắc mà sản phẩm hiện có biến thể.'
+          );
+          err.statusCode = 400;
+          throw err;
+        }
+        const cfKey = `${rawColor}-${matAnh}`;
+        if (seenColorFaces.has(cfKey)) {
+          const err = new Error('Mỗi màu chỉ được có tối đa 1 ảnh cho mỗi mặt (trước, sau, zoom).');
+          err.statusCode = 400;
+          throw err;
+        }
+        seenColorFaces.add(cfKey);
+        maMauSac = rawColor;
+      }
+    }
+
+    normalized.push({
+      maAnh: existingRow ? maAnh : null,
+      maMauSac,
+      duongDan,
+      matAnh,
+      thuTu,
+    });
+  }
+
+  const parsedDefaultColorId =
+    defaultColorId !== null && defaultColorId !== undefined && defaultColorId !== ''
+      ? Number(defaultColorId)
+      : null;
+
+  if (!isAccessory && parsedDefaultColorId) {
+    const defaultFront = normalized.find(
+      (img) => img.maMauSac === parsedDefaultColorId && img.matAnh === 'truoc'
+    );
+    if (defaultFront && defaultFront.thuTu !== 1) {
+      const err = new Error('Ảnh mặt trước của màu mặc định phải đặt thứ tự là 1.');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  const keptRows = normalized.filter((img) => img.maAnh !== null);
+  const keptIds = new Set(keptRows.map((img) => img.maAnh));
+  const removedIds = existingRows
+    .map((r) => Number(r.MaAnh))
+    .filter((oldId) => !keptIds.has(oldId));
+
+  if (removedIds.length > 0) {
+    await conn.query(
+      `DELETE FROM AnhSanPham WHERE MaSanPham = ? AND MaAnh IN (${removedIds.map(() => '?').join(',')})`,
+      [productId, ...removedIds]
+    );
+  }
+
+  // Dịch ThuTu tạm sang số âm để cập nhật lại thứ tự không dính UNIQUE KEY (MaSanPham, ThuTu)
+  for (let i = 0; i < keptRows.length; i += 1) {
+    await conn.query('UPDATE AnhSanPham SET ThuTu = ? WHERE MaAnh = ? AND MaSanPham = ?', [
+      -(i + 1),
+      keptRows[i].maAnh,
+      productId,
+    ]);
+  }
+
+  for (const img of normalized) {
+    if (img.maAnh !== null) {
+      await conn.query(
+        `UPDATE AnhSanPham
+         SET MaMauSac = ?, DuongDan = ?, MatAnh = ?, ThuTu = ?
+         WHERE MaAnh = ? AND MaSanPham = ?`,
+        [img.maMauSac, img.duongDan, img.matAnh, img.thuTu, img.maAnh, productId]
+      );
+    } else {
+      await conn.query(
+        `INSERT INTO AnhSanPham (MaSanPham, MaMauSac, DuongDan, MatAnh, ThuTu)
+         VALUES (?, ?, ?, ?, ?)`,
+        [productId, img.maMauSac, img.duongDan, img.matAnh, img.thuTu]
+      );
+    }
+  }
+}
+
+async function collectPublicImages(dir, baseDir) {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  const results = [];
+
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const nested = await collectPublicImages(fullPath, baseDir);
+      results.push(...nested);
+    } else if (entry.isFile()) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (ALLOWED_IMAGE_EXTS.has(ext)) {
+        const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
+        results.push(`/img/${rel}`);
+      }
+    }
+  }
+
+  return results;
+}
+
+// Danh sách ảnh có sẵn trong Web_aura/public/img (chỉ đọc)
+async function getImageLibrary(req, res) {
+  try {
+    if (!fs.existsSync(PUBLIC_IMG_DIR)) {
+      return res.json({ success: true, images: [] });
+    }
+    const images = (await collectPublicImages(PUBLIC_IMG_DIR, PUBLIC_IMG_DIR)).sort((a, b) =>
+      a.localeCompare(b)
+    );
+    res.json({ success: true, images });
+  } catch (err) {
+    console.error('[products.controller > getImageLibrary]', err);
+    res.status(500).json({ message: 'Lỗi đọc thư viện ảnh public/img', error: err.message });
+  }
+}
+
+// Lấy toàn bộ ảnh của 1 sản phẩm (kèm màu & mặt ảnh)
+async function getProductImages(req, res) {
+  try {
+    const productId = Number(req.params.id);
+    if (!Number.isInteger(productId) || productId <= 0) {
+      return res.status(400).json({ message: 'Mã sản phẩm không hợp lệ' });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT
+        a.MaAnh,
+        a.MaSanPham,
+        a.MaMauSac,
+        ms.TenMau,
+        ms.MaHex,
+        a.DuongDan,
+        COALESCE(a.MatAnh, 'truoc') AS MatAnh,
+        a.ThuTu
+      FROM AnhSanPham a
+      LEFT JOIN MauSac ms ON ms.MaMauSac = a.MaMauSac
+      WHERE a.MaSanPham = ?
+      ORDER BY a.ThuTu ASC, a.MaAnh ASC`,
+      [productId]
+    );
+
+    res.json({
+      success: true,
+      images: rows.map((r) => ({
+        ...r,
+        MaAnh: Number(r.MaAnh),
+        MaSanPham: Number(r.MaSanPham),
+        MaMauSac: r.MaMauSac !== null ? Number(r.MaMauSac) : null,
+        ThuTu: Number(r.ThuTu),
+      })),
+    });
+  } catch (err) {
+    console.error('[products.controller > getProductImages]', err);
+    res.status(500).json({ message: 'Lỗi tải danh sách ảnh sản phẩm', error: err.message });
+  }
+}
+
 // Upload ảnh sản phẩm qua Multer
 function uploadProductImage(req, res) {
   if (!req.file) {
@@ -209,7 +488,7 @@ async function getProducts(req, res) {
         COALESCE(SUM(CASE WHEN sp.DangKinhDoanh = 1 AND COALESCE(bt.TongTonKho, 0) > 0 AND COALESCE(bt.TongTonKho, 0) <= ${LOW_STOCK_THRESHOLD} THEN 1 ELSE 0 END), 0) AS sapHetHang
       FROM SanPham sp
       LEFT JOIN (
-        SELECT MaSanPham, COUNT(*) AS SoBienThe, COALESCE(SUM(SoLuongTon), 0) AS TongTonKho
+        SELECT MaSanPham, COALESCE(SUM(SoLuongTon), 0) AS TongTonKho
         FROM BienTheSanPham
         WHERE DangKinhDoanh = 1
         GROUP BY MaSanPham
@@ -418,6 +697,7 @@ async function getProducts(req, res) {
         level: c.level,
         isLeaf: c.isLeaf,
         printEligible: isPrintEligibleCategory(c),
+        isAccessory: isAccessoryCategory(c),
         soSanPham: c.SoSanPham,
       })),
       sizes,
@@ -450,6 +730,8 @@ async function createProduct(req, res) {
       noiBat = false,
       dangKinhDoanh = true,
       anhDaiDien = '',
+      images,
+      defaultColorId = null,
       variants,
     } = req.body;
 
@@ -465,6 +747,7 @@ async function createProduct(req, res) {
 
     const catRow = await validateLeafCategory(conn, maDanhMuc);
     const effectivePrint = isPrintEligibleCategory(catRow) && hoTroIn ? 1 : 0;
+    const accessory = isAccessoryCategory(catRow);
 
     const [dupSku] = await conn.query(
       'SELECT MaSanPham FROM SanPham WHERE MaHienThi = ? LIMIT 1',
@@ -495,16 +778,16 @@ async function createProduct(req, res) {
 
     const newProductId = result.insertId;
 
-    if (anhDaiDien.trim()) {
-      await conn.query(
-        `INSERT INTO AnhSanPham (MaSanPham, DuongDan, ThuTu) VALUES (?, ?, 1)`,
-        [newProductId, anhDaiDien.trim()]
-      );
-    }
-
     if (Array.isArray(variants) && variants.length > 0) {
       await syncProductVariants(conn, newProductId, normalizedSku, variants);
     }
+
+    await syncProductImages(conn, newProductId, {
+      images,
+      anhDaiDien,
+      isAccessory: accessory,
+      defaultColorId,
+    });
 
     await conn.commit();
 
@@ -518,7 +801,12 @@ async function createProduct(req, res) {
       return res.status(err.statusCode).json({ message: err.message });
     }
     if (err.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Mã SKU này đã tồn tại. Vui lòng nhập mã khác.' });
+      const isOrderDup = err.message?.includes('AnhSanPham') || err.message?.includes('ThuTu');
+      return res.status(isOrderDup ? 400 : 409).json({
+        message: isOrderDup
+          ? 'Thứ tự ảnh bị trùng trong cùng sản phẩm.'
+          : 'Mã SKU này đã tồn tại. Vui lòng nhập mã khác.',
+      });
     }
     console.error('[products.controller > createProduct]', err);
     res.status(500).json({ message: 'Lỗi thêm sản phẩm', error: err.message });
@@ -546,6 +834,8 @@ async function updateProduct(req, res) {
       noiBat = false,
       dangKinhDoanh = true,
       anhDaiDien = '',
+      images,
+      defaultColorId = null,
       variants,
     } = req.body;
 
@@ -559,6 +849,7 @@ async function updateProduct(req, res) {
 
     const catRow = await validateLeafCategory(conn, maDanhMuc);
     const effectivePrint = isPrintEligibleCategory(catRow) && hoTroIn ? 1 : 0;
+    const accessory = isAccessoryCategory(catRow);
 
     const [dupSku] = await conn.query(
       'SELECT MaSanPham FROM SanPham WHERE MaHienThi = ? AND MaSanPham <> ? LIMIT 1',
@@ -594,18 +885,16 @@ async function updateProduct(req, res) {
       return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
     }
 
-    if (anhDaiDien.trim()) {
-      await conn.query(
-        `INSERT INTO AnhSanPham (MaSanPham, DuongDan, ThuTu)
-         VALUES (?, ?, 1)
-         ON DUPLICATE KEY UPDATE DuongDan = VALUES(DuongDan)`,
-        [id, anhDaiDien.trim()]
-      );
-    }
-
     if (Array.isArray(variants)) {
       await syncProductVariants(conn, id, normalizedSku, variants);
     }
+
+    await syncProductImages(conn, id, {
+      images,
+      anhDaiDien,
+      isAccessory: accessory,
+      defaultColorId,
+    });
 
     await conn.commit();
 
@@ -616,7 +905,12 @@ async function updateProduct(req, res) {
       return res.status(err.statusCode).json({ message: err.message });
     }
     if (err.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Mã SKU bị trùng' });
+      const isOrderDup = err.message?.includes('AnhSanPham') || err.message?.includes('ThuTu');
+      return res.status(isOrderDup ? 400 : 409).json({
+        message: isOrderDup
+          ? 'Thứ tự ảnh bị trùng trong cùng sản phẩm.'
+          : 'Mã SKU bị trùng',
+      });
     }
     console.error('[products.controller > updateProduct]', err);
     res.status(500).json({ message: 'Lỗi cập nhật sản phẩm', error: err.message });
@@ -759,7 +1053,7 @@ async function createProductVariant(req, res) {
       return res.status(400).json({ message: 'Vui lòng chọn đầy đủ Màu sắc và Kích cỡ' });
     }
 
-    const [[prod]] = await connQuerySingle(
+    const [[prod]] = await pool.query(
       'SELECT MaSanPham, MaHienThi FROM SanPham WHERE MaSanPham = ?',
       [productId]
     );
@@ -803,10 +1097,6 @@ async function createProductVariant(req, res) {
     console.error('[products.controller > createProductVariant]', err);
     res.status(500).json({ message: 'Lỗi thêm biến thể', error: err.message });
   }
-}
-
-async function connQuerySingle(sql, params) {
-  return pool.query(sql, params);
 }
 
 // 8. Cập nhật biến thể
@@ -892,6 +1182,8 @@ async function deleteProductVariant(req, res) {
 
 module.exports = {
   uploadProductImage,
+  getImageLibrary,
+  getProductImages,
   getProducts,
   createProduct,
   updateProduct,

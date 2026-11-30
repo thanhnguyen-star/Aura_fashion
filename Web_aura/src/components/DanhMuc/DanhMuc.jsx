@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { danhSachDanhMuc } from '../../data/duLieu.js'
 import { resolveImageUrl } from '../../utils/api.js'
@@ -8,6 +9,8 @@ export default function DanhMuc({
   onSelectCategory,
   onViewAllProducts,
 }) {
+  const [failedImgs, setFailedImgs] = useState({})
+
   const items =
     categoryTree.length > 0
       ? categoryTree.map((cat) => ({
@@ -18,9 +21,7 @@ export default function DanhMuc({
               ? `Thời trang ${cat.TenDanhMuc.toLowerCase()}`
               : cat.TenDanhMuc,
           moTa: cat.MoTa || `Bộ sưu tập ${cat.TenDanhMuc} từ AURA Studio.`,
-          anh:
-            resolveImageUrl(cat.AnhDaiDien || cat.AnhBia) ||
-            '/img/nam/aokhoac.jpg',
+          anh: resolveImageUrl(cat.AnhDaiDien || cat.AnhBia) || '',
         }))
       : danhSachDanhMuc
 
@@ -48,29 +49,45 @@ export default function DanhMuc({
       </div>
 
       <div className="luoi-danh-muc">
-        {items.map((danhMuc, viTri) => (
-          <a
-            className="the-danh-muc"
-            href={`#danh-muc-${danhMuc.slug}`}
-            key={danhMuc.id}
-            style={{ '--do-tre': `${viTri * 120}ms` }}
-            onClick={(e) => {
-              e.preventDefault()
-              onSelectCategory?.(danhMuc.slug)
-            }}
-          >
-            <div className="khung-anh-danh-muc">
-              <img src={danhMuc.anh} alt={danhMuc.ten} />
-            </div>
+        {items.map((danhMuc, viTri) => {
+          const coAnh = Boolean(danhMuc.anh) && !failedImgs[danhMuc.id]
+          return (
+            <a
+              className="the-danh-muc"
+              href={`#danh-muc-${danhMuc.slug}`}
+              key={danhMuc.id}
+              style={{ '--do-tre': `${viTri * 120}ms` }}
+              onClick={(e) => {
+                e.preventDefault()
+                onSelectCategory?.(danhMuc.slug)
+              }}
+            >
+              <div className="khung-anh-danh-muc">
+                {coAnh ? (
+                  <img
+                    src={danhMuc.anh}
+                    alt={danhMuc.ten}
+                    onError={() =>
+                      setFailedImgs((prev) => ({ ...prev, [danhMuc.id]: true }))
+                    }
+                  />
+                ) : (
+                  <div className="khung-anh-danh-muc-trong" aria-label={danhMuc.ten}>
+                    <span>AURA STUDIO</span>
+                    <strong>{danhMuc.ten}</strong>
+                  </div>
+                )}
+              </div>
 
-            <h3>
-              {danhMuc.ten}
-              <ArrowUpRight />
-            </h3>
+              <h3>
+                {danhMuc.ten}
+                <ArrowUpRight />
+              </h3>
 
-            <p>{danhMuc.moTa}</p>
-          </a>
-        ))}
+              <p>{danhMuc.moTa}</p>
+            </a>
+          )
+        })}
       </div>
     </section>
   )

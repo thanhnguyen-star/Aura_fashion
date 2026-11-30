@@ -274,7 +274,7 @@ export default function LichSuDonHang({
                       {ord.items?.map((it) => (
                         <div key={it.maChiTiet} className="lsdh-item-row">
                           <img
-                            src={it.anhSanPham || '/img/sp1.png'}
+                            src={it.anhSanPham || '/img/nam/den/thun_den_truoc.png'}
                             alt={it.tenSanPham}
                             className="lsdh-item-thumb"
                           />
@@ -400,7 +400,7 @@ export default function LichSuDonHang({
               <div className="lsdh-items-group" style={{ marginBottom: '20px' }}>
                 {selectedOrder.items?.map((it) => (
                   <div key={it.maChiTiet} className="lsdh-item-row" style={{ padding: '8px 0', borderBottom: '1px solid #f4f4f5' }}>
-                    <img src={it.anhSanPham || '/img/sp1.png'} alt={it.tenSanPham} className="lsdh-item-thumb" />
+                    <img src={it.anhSanPham || '/img/nam/den/thun_den_truoc.png'} alt={it.tenSanPham} className="lsdh-item-thumb" />
                     <div className="lsdh-item-info">
                       <h4 className="lsdh-item-title">{it.tenSanPham}</h4>
                       <div className="lsdh-item-meta">

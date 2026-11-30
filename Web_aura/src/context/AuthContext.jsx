@@ -55,6 +55,16 @@ export function AuthProvider({ children }) {
           triggerUnauthorizedLogout(
             data.message || 'Máy chủ vừa khởi động lại. Vui lòng đăng nhập lại từ đầu.'
           );
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success && data.user) {
+          setCurrentUser((prev) => {
+            const merged = { ...(prev || {}), ...data.user };
+            saveAuthSession(null, merged);
+            return merged;
+          });
         }
       })
       .catch(() => {

@@ -182,7 +182,7 @@ export default function ChiTietSanPham({
       bigTemplate: printConfig.bigTemplate,
       logoTemplate: printConfig.logoTemplate,
       logoLocation: printConfig.logoLocation,
-      productImage: resolveImageUrl(product.images?.[0]?.DuongDan) || '/img/sp1.png',
+      productImage: resolveImageUrl(product.images?.[0]?.DuongDan) || '/img/nam/den/thun_den_truoc.png',
     };
 
     onAddToCart?.(cartItem);

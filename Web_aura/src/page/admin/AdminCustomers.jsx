@@ -177,7 +177,7 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
             <Search size={15} color="#71717a" />
             <input
               type="text"
-              placeholder="Tìm theo họ tên, email, SĐT..."
+              placeholder="Tìm theo họ tên, email, SĐT, địa chỉ..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="ac-search-input"
@@ -205,6 +205,7 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
                   <th>Mã Khách Hàng</th>
                   <th>Hội Viên</th>
                   <th>Số Điện Thoại</th>
+                  <th>Địa Chỉ</th>
                   <th>Ngày Tham Gia</th>
                   <th>Số Đơn Đã Mua</th>
                   <th>Tổng Chi Tiêu</th>
@@ -231,6 +232,7 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
                         </div>
                       </td>
                       <td>{cust.SoDienThoai || 'Chưa cập nhật'}</td>
+                      <td style={{ maxWidth: '220px' }}>{cust.DiaChi || 'Chưa cập nhật'}</td>
                       <td>{formatDate(cust.NgayTao)}</td>
                       <td>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>

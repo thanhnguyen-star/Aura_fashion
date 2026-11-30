@@ -50,7 +50,7 @@ export default function GioHangMini({
           ) : (
             danhSach.map((item) => (
               <article className="san-pham-trong-gio" key={item.id}>
-                <img src={item.anh || '/img/sp1.png'} alt={item.ten} />
+                <img src={item.anh || '/img/nam/den/thun_den_truoc.png'} alt={item.ten} />
 
                 <div>
                   <h3>{item.ten}</h3>

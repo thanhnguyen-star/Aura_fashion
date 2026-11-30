@@ -8,7 +8,7 @@ import {
   Loader2,
   Calendar,
 } from 'lucide-react';
-import { getAuthToken, saveAuthSession, triggerUnauthorizedLogout } from '../../utils/api';
+import { API_BASE, getAuthToken, saveAuthSession, triggerUnauthorizedLogout } from '../../utils/api';
 import '../css/hoSoCaNhan.css';
 
 function formatDate(isoStr) {
@@ -27,6 +27,7 @@ export default function HoSoCaNhan({
     hoTen: currentUser?.hoTen || '',
     email: currentUser?.email || '',
     soDienThoai: currentUser?.soDienThoai || '',
+    diaChi: currentUser?.diaChi || '',
     vaiTro: currentUser?.vaiTro || 'KHACH_HANG',
     ngayTao: currentUser?.ngayTao || '',
   });
@@ -53,7 +54,7 @@ export default function HoSoCaNhan({
 
     try {
       setLoadingProfile(true);
-      const res = await fetch('http://localhost:5000/api/auth/profile', {
+      const res = await fetch(`${API_BASE}/api/auth/profile`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json().catch(() => ({}));
@@ -91,7 +92,7 @@ export default function HoSoCaNhan({
     try {
       setUpdatingProfile(true);
       const token = getAuthToken();
-      const res = await fetch('http://localhost:5000/api/auth/profile', {
+      const res = await fetch(`${API_BASE}/api/auth/profile`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -100,6 +101,7 @@ export default function HoSoCaNhan({
         body: JSON.stringify({
           hoTen: profile.hoTen.trim(),
           soDienThoai: profile.soDienThoai?.trim() || null,
+          diaChi: profile.diaChi?.trim() || null,
         }),
       });
 
@@ -112,12 +114,16 @@ export default function HoSoCaNhan({
         throw new Error(data.message || 'Không thể cập nhật hồ sơ');
       }
 
-      setProfileMsg({ type: 'success', text: 'Thông tin cá nhân đã được lưu thành công!' });
       if (data.user) {
-        setProfile(data.user);
+        if (!Object.prototype.hasOwnProperty.call(data.user, 'diaChi')) {
+          throw new Error('Máy chủ backend đang chạy bản cũ chưa hỗ trợ lưu địa chỉ. Vui lòng khởi động lại server.');
+        }
+        setProfile((prev) => ({ ...prev, ...data.user }));
         saveAuthSession(null, data.user);
         onUpdateUser?.(data.user);
       }
+
+      setProfileMsg({ type: 'success', text: 'Thông tin cá nhân đã được lưu thành công!' });
 
       setTimeout(() => setProfileMsg({ type: '', text: '' }), 4000);
     } catch (err) {
@@ -150,7 +156,7 @@ export default function HoSoCaNhan({
     try {
       setUpdatingPw(true);
       const token = getAuthToken();
-      const res = await fetch('http://localhost:5000/api/auth/change-password', {
+      const res = await fetch(`${API_BASE}/api/auth/change-password`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -231,7 +237,7 @@ export default function HoSoCaNhan({
           <section className="hscn-card">
             <div className="hscn-card-header">
               <User size={18} />
-              <h2 className="hscn-card-title">Thông Tin Định Danh</h2>
+              <h2 className="hscn-card-title">Thông Tin Cá Nhân</h2>
             </div>
 
             {profileMsg.text && (
@@ -274,8 +280,25 @@ export default function HoSoCaNhan({
 
               <div className="hscn-form-row">
                 <div className="hscn-field-group">
+                  <label className="hscn-label" htmlFor="hscn-address">
+                    Địa chỉ
+                  </label>
+                  <input
+                    id="hscn-address"
+                    type="text"
+                    className="hscn-input"
+                    placeholder="VD: 123 Nguyễn Trãi, Phường Bến Thành, Quận 1, TP.HCM"
+                    maxLength={500}
+                    value={profile.diaChi || ''}
+                    onChange={(e) => setProfile({ ...profile, diaChi: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="hscn-form-row">
+                <div className="hscn-field-group">
                   <label className="hscn-label" htmlFor="hscn-email">
-                    Địa chỉ Email
+                    Email
                   </label>
                   <input
                     id="hscn-email"

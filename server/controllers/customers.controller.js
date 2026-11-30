@@ -23,9 +23,9 @@ async function getCustomers(req, res) {
     const params = [];
 
     if (search) {
-      whereClauses.push('(tk.HoTen LIKE ? OR tk.Email LIKE ? OR tk.SoDienThoai LIKE ?)');
+      whereClauses.push('(tk.HoTen LIKE ? OR tk.Email LIKE ? OR tk.SoDienThoai LIKE ? OR tk.DiaChi LIKE ?)');
       const like = `%${search}%`;
-      params.push(like, like, like);
+      params.push(like, like, like, like);
     }
 
     if (status === 'active') {
@@ -47,6 +47,7 @@ async function getCustomers(req, res) {
         tk.HoTen,
         tk.Email,
         tk.SoDienThoai,
+        tk.DiaChi,
         tk.BiKhoa,
         tk.NgayTao,
         COALESCE(orders.tongDonHang, 0) AS TongDonHang,

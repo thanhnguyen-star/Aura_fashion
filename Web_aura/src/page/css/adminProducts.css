@@ -226,6 +226,7 @@
   display: inline-flex;
   padding: 2px;
 }
+
 .ap-status-filter {
   display: flex;
   align-items: center;
@@ -541,16 +542,8 @@
   color: #6b7280;
 }
 
-/* Upload & bảng biến thể trong modal */
-.ap-modal-wide {
-  max-width: 680px;
-}
+/* Upload, biến thể & hình ảnh theo màu trong modal */
 
-.ap-upload-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 
 .ap-upload-preview {
   width: 52px;
@@ -572,13 +565,6 @@
   object-fit: cover;
 }
 
-.ap-upload-controls {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 .ap-upload-btn {
   display: inline-flex;
   align-items: center;
@@ -596,6 +582,12 @@
   width: fit-content;
 }
 
+.ap-upload-btn-sm {
+  padding: 5px 8px;
+  font-size: 11.5px;
+  flex: 1;
+}
+
 .ap-upload-btn:hover {
   background-color: #eef3ff;
   border-color: #1d53d4;
@@ -605,6 +597,405 @@
 .ap-path-input {
   padding: 6px 10px;
   font-size: 12px;
+}
+
+.ap-legacy-color-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #b45309;
+}
+
+.ap-images-box {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 12px 14px;
+  background-color: #f9fafb;
+}
+
+.ap-img-subnote {
+  margin: 0;
+  font-size: 11.5px;
+  color: #6b7280;
+}
+
+.ap-img-warn {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #fecaca;
+  background-color: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+.ap-img-colors-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ap-img-color-group {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background-color: #ffffff;
+  padding: 10px 12px;
+}
+
+.ap-img-color-group.is-default {
+  border-color: #93c5fd;
+  background-color: #fafcff;
+}
+
+.ap-img-color-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ap-img-color-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #111827;
+}
+
+.ap-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  display: inline-block;
+}
+
+.ap-default-color-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background-color: #ffffff;
+  color: #4b5563;
+  font-family: 'Inter', sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ap-default-color-btn.active {
+  border-color: #1d53d4;
+  background-color: #eef3ff;
+  color: #1d53d4;
+  font-weight: 600;
+}
+
+.ap-img-faces-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ap-img-slot {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 8px;
+  background-color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ap-img-slot-single {
+  background-color: #ffffff;
+}
+
+.ap-img-slot-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ap-img-slot-actions {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ap-img-slot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ap-img-face-label {
+  font-family: 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f2937;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ap-img-def-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: #dbeafe;
+  color: #1d53d4;
+}
+
+.ap-img-order-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.ap-img-order-input {
+  width: 48px;
+  padding: 2px 5px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: 12px;
+  text-align: center;
+  color: #111827;
+}
+
+.ap-img-order-input:disabled {
+  background-color: #f3f4f6;
+  color: #6b7280;
+}
+
+.ap-img-order-input.invalid {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+  color: #b91c1c;
+}
+
+.ap-img-slot-preview-box {
+  position: relative;
+  height: 112px;
+  border-radius: 5px;
+  border: 1px dashed #d1d5db;
+  background-color: #f9fafb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ap-img-slot-preview-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ap-img-empty-ph {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.ap-img-corner-clear {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background-color: rgba(17, 24, 39, 0.72);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ap-img-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ap-img-clear-btn {
+  padding: 5px 8px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background-color: #fef2f2;
+  color: #b91c1c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ap-legacy-imgs-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid #fde68a;
+  background-color: #fffbeb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ap-legacy-imgs-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.ap-legacy-img-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ap-legacy-img-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ap-legacy-path {
+  font-size: 11.5px;
+  color: #4b5563;
+  word-break: break-all;
+}
+
+.ap-legacy-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ap-legacy-assign-select {
+  max-width: 220px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.ap-picker-backdrop {
+  z-index: 1200;
+}
+
+.ap-picker-modal {
+  width: 100%;
+  max-width: 720px;
+}
+
+.ap-picker-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ap-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #6b7280;
+}
+
+.ap-picker-search input {
+  flex: 1;
+  border: none;
+  outline: none;
+  padding: 8px 0;
+  font-size: 13px;
+  color: #111827;
+}
+
+.ap-picker-folders {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ap-picker-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background-color: #ffffff;
+  font-size: 12px;
+  color: #374151;
+  cursor: pointer;
+}
+
+.ap-picker-chip.active {
+  background-color: #1d53d4;
+  border-color: #1d53d4;
+  color: #ffffff;
+}
+
+.ap-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.ap-picker-item {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 6px;
+  background-color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ap-picker-item:hover {
+  border-color: #1d53d4;
+  background-color: #eef3ff;
+}
+
+.ap-picker-thumb {
+  height: 88px;
+  border-radius: 4px;
+  background-color: #f9fafb;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ap-picker-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ap-picker-path {
+  font-size: 10.5px;
+  color: #374151;
+  word-break: break-all;
+  line-height: 1.3;
 }
 
 .ap-variants-box {
@@ -644,8 +1035,7 @@
 }
 
 .ap-variants-table-wrap {
-  max-height: 220px;
-  overflow-y: auto;
+  overflow-x: auto;
 }
 
 .ap-variants-table {
@@ -732,24 +1122,7 @@
   color: #9ca3af;
 }
 
-/* ===== 3 THẺ QUY CHUẨN CUỐI TRANG ===== */
-.ap-info-grid {
-  margin-top: 24px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.ap-info-card {
-  background-color: #ffffff;
-  border: 1px solid #e6e8ec;
-  border-radius: 6px;
-  padding: 22px 24px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
+/* ===== THẺ CẢNH BÁO TỒN KHO ===== */
 .ap-info-eyebrow {
   margin: 0 0 8px;
   font-family: 'Inter', sans-serif;
@@ -766,14 +1139,6 @@
   font-size: 16px;
   font-weight: 600;
   color: #111827;
-}
-
-.ap-info-desc {
-  margin: 0 0 18px;
-  font-family: 'Lora', Georgia, serif;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: #6b7280;
 }
 
 .ap-info-link {
@@ -794,10 +1159,7 @@
 }
 
 /* ===== MODAL THÊM / SỬA ===== */
-.ap-modal {
-  width: 100%;
-  max-width: 540px;
-}
+
 
 .ap-form-grid {
   display: grid;
@@ -888,8 +1250,81 @@
   cursor: not-allowed;
 }
 
-@media (max-width: 1024px) {
-  .ap-info-grid {
+@media (max-width: 760px) {
+  .ap-img-faces-grid {
     grid-template-columns: 1fr;
+  }
+
+  .ap-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ===== MODAL THÊM / SỬA: RỘNG NGANG, CUỘN ĐƯỢC ===== */
+body:has(.ap-modal-wide) {
+  overflow: hidden;
+}
+
+.aura-modal.ap-modal.ap-modal-wide {
+  width: min(1200px, 96vw);
+  max-width: none;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ap-modal-wide .aura-modal-header {
+  flex-shrink: 0;
+}
+
+/* form = vùng cuộn; hàng nút Lưu/Hủy dính ở đáy */
+.ap-modal-wide .aura-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 0;
+}
+
+.ap-modal-wide .ap-modal-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -20px;
+  padding: 12px 20px;
+  background-color: #ffffff;
+  border-top: 1px solid #e5e7eb;
+  z-index: 2;
+}
+
+/* màn hình rộng: 3 cột thông tin, biến thể và hình ảnh nằm cạnh nhau */
+@media (min-width: 1000px) {
+  .ap-modal-wide .ap-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .ap-modal-wide .ap-variants-box {
+    grid-column: 1 / 2;
+  }
+
+  .ap-modal-wide .ap-images-box {
+    grid-column: 2 / 3;
+  }
+
+  .ap-modal-wide .ap-variants-table select,
+  .ap-modal-wide .ap-variants-table input {
+    min-width: 0;
+  }
+}
+
+/* ô đường dẫn ảnh: cắt bằng dấu ba chấm nếu dài */
+.ap-path-input {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@media (max-width: 999px) {
+  .aura-modal.ap-modal.ap-modal-wide {
+    width: 100%;
   }
 }

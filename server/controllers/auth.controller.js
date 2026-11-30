@@ -20,7 +20,7 @@ async function login(req, res) {
 
     // Truy vấn tài khoản
     const sql = `
-      SELECT MaTaiKhoan, HoTen, Email, SoDienThoai, MatKhauBam, VaiTro, BiKhoa
+      SELECT MaTaiKhoan, HoTen, Email, SoDienThoai, DiaChi, MatKhauBam, VaiTro, BiKhoa
       FROM TaiKhoan
       WHERE LOWER(Email) = ?
       LIMIT 1
@@ -64,6 +64,7 @@ async function login(req, res) {
       hoTen: user.HoTen,
       email: user.Email,
       soDienThoai: user.SoDienThoai,
+      diaChi: user.DiaChi || '',
       vaiTro: user.VaiTro,
     };
 
@@ -267,6 +268,7 @@ async function registerFirebase(req, res) {
       hoTen,
       email,
       soDienThoai,
+      diaChi: '',
       vaiTro: 'KHACH_HANG',
     };
     const token = signToken(user);
@@ -375,6 +377,7 @@ async function register(req, res) {
       hoTen,
       email,
       soDienThoai,
+      diaChi: '',
       vaiTro: 'KHACH_HANG',
     };
     const token = signToken(user);
@@ -407,7 +410,7 @@ async function googleLogin(req, res) {
 
     // Kiểm tra tài khoản đã tồn tại trong CSDL chưa
     const sql = `
-      SELECT MaTaiKhoan, HoTen, Email, SoDienThoai, MatKhauBam, VaiTro, BiKhoa
+      SELECT MaTaiKhoan, HoTen, Email, SoDienThoai, DiaChi, MatKhauBam, VaiTro, BiKhoa
       FROM TaiKhoan
       WHERE LOWER(Email) = ?
       LIMIT 1
@@ -429,6 +432,7 @@ async function googleLogin(req, res) {
         hoTen: user.HoTen,
         email: user.Email,
         soDienThoai: user.SoDienThoai,
+        diaChi: user.DiaChi || '',
         vaiTro: user.VaiTro,
         avatar,
       };
@@ -468,6 +472,7 @@ async function googleLogin(req, res) {
       hoTen: name,
       email,
       soDienThoai: null,
+      diaChi: '',
       vaiTro: 'KHACH_HANG',
       avatar,
     };
@@ -501,7 +506,7 @@ async function getProfile(req, res) {
     }
 
     const [[user]] = await pool.query(
-      `SELECT MaTaiKhoan, HoTen, Email, SoDienThoai, VaiTro, BiKhoa, NgayTao
+      `SELECT MaTaiKhoan, HoTen, Email, SoDienThoai, DiaChi, VaiTro, BiKhoa, NgayTao
        FROM TaiKhoan WHERE MaTaiKhoan = ?`,
       [userId]
     );
@@ -517,6 +522,7 @@ async function getProfile(req, res) {
         hoTen: user.HoTen,
         email: user.Email,
         soDienThoai: user.SoDienThoai,
+        diaChi: user.DiaChi || '',
         vaiTro: user.VaiTro,
         biKhoa: Boolean(user.BiKhoa),
         ngayTao: user.NgayTao,
@@ -528,7 +534,7 @@ async function getProfile(req, res) {
   }
 }
 
-// 4. Cập nhật thông tin tài khoản (Họ tên, SĐT)
+// 4. Cập nhật thông tin tài khoản (Họ tên, SĐT, Địa chỉ)
 async function updateProfile(req, res) {
   try {
     const userId = req.user?.maTaiKhoan;
@@ -538,18 +544,27 @@ async function updateProfile(req, res) {
 
     const hoTen = (req.body.hoTen || '').trim();
     const soDienThoai = (req.body.soDienThoai || '').trim() || null;
+    const hasDiaChi = Object.prototype.hasOwnProperty.call(req.body, 'diaChi');
+    const diaChi = hasDiaChi ? (req.body.diaChi || '').trim() || null : undefined;
 
     if (!hoTen) {
       return res.status(400).json({ success: false, message: 'Họ tên không được để trống' });
     }
 
-    await pool.query(
-      'UPDATE TaiKhoan SET HoTen = ?, SoDienThoai = ? WHERE MaTaiKhoan = ?',
-      [hoTen, soDienThoai, userId]
-    );
+    if (hasDiaChi) {
+      await pool.query(
+        'UPDATE TaiKhoan SET HoTen = ?, SoDienThoai = ?, DiaChi = ? WHERE MaTaiKhoan = ?',
+        [hoTen, soDienThoai, diaChi, userId]
+      );
+    } else {
+      await pool.query(
+        'UPDATE TaiKhoan SET HoTen = ?, SoDienThoai = ? WHERE MaTaiKhoan = ?',
+        [hoTen, soDienThoai, userId]
+      );
+    }
 
     const [[updatedUser]] = await pool.query(
-      'SELECT MaTaiKhoan, HoTen, Email, SoDienThoai, VaiTro, BiKhoa, NgayTao FROM TaiKhoan WHERE MaTaiKhoan = ?',
+      'SELECT MaTaiKhoan, HoTen, Email, SoDienThoai, DiaChi, VaiTro, BiKhoa, NgayTao FROM TaiKhoan WHERE MaTaiKhoan = ?',
       [userId]
     );
 
@@ -561,6 +576,7 @@ async function updateProfile(req, res) {
         hoTen: updatedUser.HoTen,
         email: updatedUser.Email,
         soDienThoai: updatedUser.SoDienThoai,
+        diaChi: updatedUser.DiaChi || '',
         vaiTro: updatedUser.VaiTro,
         biKhoa: Boolean(updatedUser.BiKhoa),
         ngayTao: updatedUser.NgayTao,

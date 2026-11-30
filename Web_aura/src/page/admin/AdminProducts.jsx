@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  FolderOpen,
   ImageOff,
   Pencil,
   Plus,
@@ -35,8 +36,51 @@ const EMPTY_FORM = {
   hoTroIn: false,
   noiBat: false,
   dangKinhDoanh: true,
-  anhDaiDien: '',
 };
+
+const IMAGE_FACES = [
+  { key: 'truoc', label: 'Trước' },
+  { key: 'sau', label: 'Sau' },
+  { key: 'zoom', label: 'Zoom' },
+];
+
+const PICKER_FOLDERS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'nam', label: 'Nam' },
+  { key: 'nu', label: 'Nữ' },
+  { key: 'phu-kien', label: 'Phụ kiện' },
+  { key: 'in', label: 'Ảnh in' },
+  { key: 'big', label: 'Banner/Big' },
+  { key: 'logo', label: 'Logo' },
+];
+
+function isAllowedFormColor(color) {
+  const name = (color?.TenMau || '').toLowerCase();
+  const hex = (color?.MaHex || '').toUpperCase();
+  return (
+    name.includes('trắng') ||
+    name.includes('đen') ||
+    name === 'be' ||
+    name.startsWith('be ') ||
+    hex === '#FFFFFF' ||
+    hex === '#000000' ||
+    hex === '#E4D8C9'
+  );
+}
+
+function colorSortRank(color) {
+  const hex = (color?.MaHex || '').toUpperCase();
+  const name = (color?.TenMau || '').toLowerCase();
+  if (hex === '#FFFFFF' || name.includes('trắng')) return 0;
+  if (hex === '#000000' || name.includes('đen')) return 1;
+  return 2;
+}
+
+function getNextFreeOrder(usedOrders, minOrder = 1) {
+  let n = minOrder;
+  while (usedOrders.has(n)) n += 1;
+  return n;
+}
 
 function formatNumber(n) {
   return new Intl.NumberFormat('vi-VN').format(Number(n) || 0);
@@ -98,7 +142,20 @@ export default function AdminProducts({
   const [form, setForm] = useState(EMPTY_FORM);
   const [variantRows, setVariantRows] = useState([]);
   const [variantsLoading, setVariantsLoading] = useState(false);
-  const [uploadingImg, setUploadingImg] = useState(false);
+  const [imagesLoading, setImagesLoading] = useState(false);
+  const [colorSlots, setColorSlots] = useState({});
+  const [accessorySlot, setAccessorySlot] = useState({
+    maAnh: null,
+    duongDan: '',
+    thuTu: '1',
+  });
+  const [legacyImages, setLegacyImages] = useState([]);
+  const [defaultColorId, setDefaultColorId] = useState('');
+  const [uploadingSlotKey, setUploadingSlotKey] = useState('');
+  const [imgLibrary, setImgLibrary] = useState([]);
+  const [pickerTarget, setPickerTarget] = useState(null);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [pickerFolder, setPickerFolder] = useState('all');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -117,6 +174,92 @@ export default function AdminProducts({
   );
 
   const isPrintAllowed = Boolean(selectedFormCategory?.printEligible);
+  const isAccessoryCategory = Boolean(selectedFormCategory?.isAccessory);
+
+  const formColors = useMemo(
+    () => colors.filter(isAllowedFormColor).sort((a, b) => colorSortRank(a) - colorSortRank(b)),
+    [colors]
+  );
+
+  const allowedColorMap = useMemo(
+    () => new Map(formColors.map((c) => [String(c.MaMauSac), c])),
+    [formColors]
+  );
+
+  const allColorNameMap = useMemo(
+    () => new Map(colors.map((c) => [String(c.MaMauSac), c.TenMau])),
+    [colors]
+  );
+
+  const activeVariantColors = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    for (const row of variantRows) {
+      const cid = String(row.maMauSac || '');
+      if (!cid || seen.has(cid) || !allowedColorMap.has(cid)) continue;
+      seen.add(cid);
+      list.push(allowedColorMap.get(cid));
+    }
+    return list;
+  }, [variantRows, allowedColorMap]);
+
+  const effectiveDefaultColorId = useMemo(() => {
+    if (isAccessoryCategory || activeVariantColors.length === 0) return '';
+    const found = activeVariantColors.some(
+      (c) => String(c.MaMauSac) === String(defaultColorId)
+    );
+    return found ? String(defaultColorId) : String(activeVariantColors[0].MaMauSac);
+  }, [isAccessoryCategory, activeVariantColors, defaultColorId]);
+
+  const duplicateOrders = useMemo(() => {
+    const counts = new Map();
+    if (isAccessoryCategory) {
+      if (accessorySlot.duongDan.trim()) {
+        const ord = Number(accessorySlot.thuTu);
+        if (Number.isInteger(ord) && ord > 0) {
+          counts.set(ord, (counts.get(ord) || 0) + 1);
+        }
+      }
+    } else {
+      for (const col of activeVariantColors) {
+        for (const face of IMAGE_FACES) {
+          const slot = colorSlots[`${col.MaMauSac}_${face.key}`];
+          if (slot?.duongDan?.trim()) {
+            const ord = Number(slot.thuTu);
+            if (Number.isInteger(ord) && ord > 0) {
+              counts.set(ord, (counts.get(ord) || 0) + 1);
+            }
+          }
+        }
+      }
+      for (const leg of legacyImages) {
+        if (leg.duongDan?.trim()) {
+          const ord = Number(leg.thuTu);
+          if (Number.isInteger(ord) && ord > 0) {
+            counts.set(ord, (counts.get(ord) || 0) + 1);
+          }
+        }
+      }
+    }
+    const dups = new Set();
+    for (const [ord, cnt] of counts.entries()) {
+      if (cnt > 1) dups.add(ord);
+    }
+    return dups;
+  }, [isAccessoryCategory, accessorySlot, activeVariantColors, colorSlots, legacyImages]);
+
+  const filteredLibraryImages = useMemo(() => {
+    const kw = pickerSearch.trim().toLowerCase();
+    return imgLibrary.filter((p) => {
+      if (pickerFolder !== 'all' && !p.toLowerCase().startsWith(`/img/${pickerFolder}/`)) {
+        return false;
+      }
+      if (kw && !p.toLowerCase().includes(kw)) {
+        return false;
+      }
+      return true;
+    });
+  }, [imgLibrary, pickerFolder, pickerSearch]);
 
   const showToast = (msg) => {
     setNotice(msg);
@@ -185,10 +328,20 @@ export default function AdminProducts({
     }
   };
 
+  const ensureImageLibraryLoaded = async () => {
+    if (imgLibrary.length > 0) return;
+    try {
+      const lib = await adminFetch('/api/admin/products/img-library');
+      setImgLibrary(lib.images || []);
+    } catch {
+      // Không chặn mở modal nếu thư viện ảnh chưa đọc được
+    }
+  };
+
   const makeDefaultVariantRow = () => ({
     key: `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     maBienThe: null,
-    maMauSac: colors[0]?.MaMauSac ? String(colors[0].MaMauSac) : '',
+    maMauSac: formColors[0]?.MaMauSac ? String(formColors[0].MaMauSac) : '',
     maKichThuoc: sizes[0]?.MaKichThuoc ? String(sizes[0].MaKichThuoc) : '',
     soLuongTon: '10',
   });
@@ -202,8 +355,14 @@ export default function AdminProducts({
       hoTroIn: Boolean(defaultCat?.printEligible),
     });
     setVariantRows([makeDefaultVariantRow()]);
+    setColorSlots({});
+    setAccessorySlot({ maAnh: null, duongDan: '', thuTu: '1' });
+    setLegacyImages([]);
+    setDefaultColorId(formColors[0]?.MaMauSac ? String(formColors[0].MaMauSac) : '');
+    setPickerTarget(null);
     setFormError('');
     setModalOpen(true);
+    ensureImageLibraryLoaded();
   };
 
   const openEditModal = async (product) => {
@@ -215,6 +374,7 @@ export default function AdminProducts({
       : leafCategories[0]?.MaDanhMuc
         ? String(leafCategories[0].MaDanhMuc)
         : '';
+    const accessory = Boolean(matchedCat?.isAccessory);
 
     setEditingId(product.MaSanPham);
     setForm({
@@ -226,58 +386,237 @@ export default function AdminProducts({
       hoTroIn: Boolean(product.HoTroIn && (matchedCat?.printEligible ?? false)),
       noiBat: product.NoiBat,
       dangKinhDoanh: product.DangKinhDoanh,
-      anhDaiDien: product.AnhDaiDien || '',
     });
     setVariantRows([]);
+    setColorSlots({});
+    setAccessorySlot({ maAnh: null, duongDan: '', thuTu: '1' });
+    setLegacyImages([]);
+    setDefaultColorId('');
+    setPickerTarget(null);
     setFormError('');
     setModalOpen(true);
+    ensureImageLibraryLoaded();
 
     setVariantsLoading(true);
+    setImagesLoading(true);
     try {
-      const data = await adminFetch(`/api/admin/products/${product.MaSanPham}/variants`);
-      setVariantRows(
-        (data.variants || []).map((v) => ({
-          key: `db-${v.MaBienThe}`,
-          maBienThe: v.MaBienThe,
-          maMauSac: String(v.MaMauSac),
-          maKichThuoc: String(v.MaKichThuoc),
-          soLuongTon: String(v.SoLuongTon),
-        }))
-      );
+      const [varData, imgData] = await Promise.all([
+        adminFetch(`/api/admin/products/${product.MaSanPham}/variants`),
+        adminFetch(`/api/admin/products/${product.MaSanPham}/images`),
+      ]);
+      const loadedVariants = (varData.variants || []).map((v) => ({
+        key: `db-${v.MaBienThe}`,
+        maBienThe: v.MaBienThe,
+        maMauSac: String(v.MaMauSac),
+        maKichThuoc: String(v.MaKichThuoc),
+        soLuongTon: String(v.SoLuongTon),
+      }));
+      setVariantRows(loadedVariants);
+
+      const loadedImgs = imgData.images || [];
+      if (accessory) {
+        const first = loadedImgs[0];
+        setAccessorySlot({
+          maAnh: first?.MaAnh ?? null,
+          duongDan: first?.DuongDan || '',
+          thuTu: String(first?.ThuTu || 1),
+        });
+      } else {
+        const nextSlots = {};
+        const nextLegacy = [];
+        let detectedDefaultColor = '';
+
+        for (const img of loadedImgs) {
+          if (img.MaMauSac !== null && img.MaMauSac !== undefined) {
+            const face = img.MatAnh || 'truoc';
+            nextSlots[`${img.MaMauSac}_${face}`] = {
+              maAnh: img.MaAnh,
+              maMauSac: String(img.MaMauSac),
+              matAnh: face,
+              duongDan: img.DuongDan,
+              thuTu: String(img.ThuTu),
+            };
+            if (!detectedDefaultColor && face === 'truoc' && Number(img.ThuTu) === 1) {
+              detectedDefaultColor = String(img.MaMauSac);
+            }
+          } else {
+            nextLegacy.push({
+              key: `leg-${img.MaAnh}`,
+              maAnh: img.MaAnh,
+              duongDan: img.DuongDan,
+              thuTu: String(img.ThuTu),
+            });
+          }
+        }
+
+        if (!detectedDefaultColor) {
+          const firstColorVar = loadedVariants.find((v) => allowedColorMap.has(v.maMauSac));
+          detectedDefaultColor = firstColorVar?.maMauSac || '';
+        }
+
+        setColorSlots(nextSlots);
+        setLegacyImages(nextLegacy);
+        setDefaultColorId(detectedDefaultColor);
+      }
     } catch (err) {
       setFormError(err.message);
     } finally {
       setVariantsLoading(false);
+      setImagesLoading(false);
     }
   };
 
-  const handleUploadImage = async (e) => {
+  const getActiveUsedOrders = (slotsMap, legList, excludeSlotKey = null) => {
+    const used = new Set();
+    for (const col of activeVariantColors) {
+      for (const face of IMAGE_FACES) {
+        const k = `${col.MaMauSac}_${face.key}`;
+        if (k === excludeSlotKey) continue;
+        const s = slotsMap[k];
+        if (s?.duongDan?.trim()) {
+          const n = Number(s.thuTu);
+          if (Number.isInteger(n) && n > 0) used.add(n);
+        }
+      }
+    }
+    for (const leg of legList) {
+      if (leg.duongDan?.trim()) {
+        const n = Number(leg.thuTu);
+        if (Number.isInteger(n) && n > 0) used.add(n);
+      }
+    }
+    return used;
+  };
+
+  const applyColorSlotPath = (colorId, face, nextPath) => {
+    const slotKey = `${colorId}_${face}`;
+    const isDefFront =
+      String(colorId) === String(effectiveDefaultColorId) && face === 'truoc';
+
+    setColorSlots((prev) => {
+      const next = { ...prev };
+      const cur = next[slotKey] || {
+        maAnh: null,
+        maMauSac: String(colorId),
+        matAnh: face,
+        duongDan: '',
+        thuTu: '',
+      };
+
+      const trimmed = nextPath;
+      if (!trimmed.trim()) {
+        next[slotKey] = { ...cur, maAnh: null, duongDan: '', thuTu: '' };
+        return next;
+      }
+
+      if (isDefFront) {
+        // Giải phóng thứ tự 1 nếu có ảnh khác đang giữ để tránh trùng
+        const usedAll = getActiveUsedOrders(next, legacyImages, slotKey);
+        usedAll.add(1);
+        for (const col of activeVariantColors) {
+          for (const f of IMAGE_FACES) {
+            const k = `${col.MaMauSac}_${f.key}`;
+            if (k !== slotKey && next[k]?.duongDan?.trim() && Number(next[k].thuTu) === 1) {
+              const freed = getNextFreeOrder(usedAll, 2);
+              usedAll.add(freed);
+              next[k] = { ...next[k], thuTu: String(freed) };
+            }
+          }
+        }
+        next[slotKey] = { ...cur, duongDan: trimmed, thuTu: '1' };
+        return next;
+      }
+
+      const used = getActiveUsedOrders(next, legacyImages, slotKey);
+      let ord = Number(cur.thuTu);
+      if (!Number.isInteger(ord) || ord < 1 || used.has(ord) || (effectiveDefaultColorId && ord === 1)) {
+        ord = getNextFreeOrder(used, effectiveDefaultColorId ? 2 : 1);
+      }
+      next[slotKey] = { ...cur, duongDan: trimmed, thuTu: String(ord) };
+      return next;
+    });
+  };
+
+  const handleSetDefaultColor = (colorId) => {
+    const nextDefId = String(colorId);
+    setDefaultColorId(nextDefId);
+
+    const defFrontKey = `${nextDefId}_truoc`;
+    setColorSlots((prev) => {
+      const next = { ...prev };
+      const defSlot = next[defFrontKey];
+      if (!defSlot?.duongDan?.trim()) return next;
+
+      const oldOrder = Number(defSlot.thuTu);
+      const used = getActiveUsedOrders(next, legacyImages, defFrontKey);
+      used.add(1);
+
+      for (const col of activeVariantColors) {
+        for (const f of IMAGE_FACES) {
+          const k = `${col.MaMauSac}_${f.key}`;
+          if (k !== defFrontKey && next[k]?.duongDan?.trim() && Number(next[k].thuTu) === 1) {
+            const replacement =
+              Number.isInteger(oldOrder) && oldOrder > 1 && !used.has(oldOrder)
+                ? oldOrder
+                : getNextFreeOrder(used, 2);
+            used.add(replacement);
+            next[k] = { ...next[k], thuTu: String(replacement) };
+          }
+        }
+      }
+      next[defFrontKey] = { ...defSlot, thuTu: '1' };
+      return next;
+    });
+  };
+
+  const handleUploadSlotImage = async (e, target) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
-    setUploadingImg(true);
+    const slotId = target.mode === 'accessory' ? 'accessory' : `${target.colorId}_${target.face}`;
+    setUploadingSlotKey(slotId);
     setFormError('');
     try {
       const fd = new FormData();
       fd.append('file', file);
       const res = await adminUpload('/api/admin/products/upload-image', fd);
-      setForm((f) => ({ ...f, anhDaiDien: res.url }));
+      if (target.mode === 'accessory') {
+        setAccessorySlot((prev) => ({
+          ...prev,
+          duongDan: res.url,
+          thuTu: prev.thuTu || '1',
+        }));
+      } else {
+        applyColorSlotPath(target.colorId, target.face, res.url);
+      }
     } catch (err) {
       setFormError(err.message);
     } finally {
-      setUploadingImg(false);
+      setUploadingSlotKey('');
     }
+  };
+
+  const handleAssignLegacyToColor = (legKey, targetColorId) => {
+    if (!targetColorId) return;
+    const targetLeg = legacyImages.find((l) => l.key === legKey);
+    if (!targetLeg) return;
+    setLegacyImages((prev) => prev.filter((l) => l.key !== legKey));
+    applyColorSlotPath(targetColorId, 'truoc', targetLeg.duongDan);
+  };
+
+  const handleRemoveLegacyImage = (legKey) => {
+    setLegacyImages((prev) => prev.filter((l) => l.key !== legKey));
   };
 
   const handleAddVariantRow = () => {
     setVariantRows((prev) => {
-      // Tìm cặp màu x size chưa dùng nếu có
+      // Tìm cặp màu x size chưa dùng trong 3 màu chuẩn (Trắng, Đen, Be)
       const used = new Set(prev.map((r) => `${r.maMauSac}-${r.maKichThuoc}`));
-      let nextColor = colors[0]?.MaMauSac ? String(colors[0].MaMauSac) : '';
+      let nextColor = formColors[0]?.MaMauSac ? String(formColors[0].MaMauSac) : '';
       let nextSize = sizes[0]?.MaKichThuoc ? String(sizes[0].MaKichThuoc) : '';
       outer: for (const sz of sizes) {
-        for (const cl of colors) {
+        for (const cl of formColors) {
           const pair = `${cl.MaMauSac}-${sz.MaKichThuoc}`;
           if (!used.has(pair)) {
             nextColor = String(cl.MaMauSac);
@@ -328,6 +667,70 @@ export default function AdminProducts({
       seenPairs.add(pair);
     }
 
+    if (duplicateOrders.size > 0) {
+      setFormError(
+        `Thứ tự ảnh bị trùng (${Array.from(duplicateOrders).join(', ')}). Mỗi ảnh của cùng sản phẩm phải có thứ tự khác nhau.`
+      );
+      return;
+    }
+
+    const imagesPayload = [];
+    if (isAccessoryCategory) {
+      if (accessorySlot.duongDan.trim()) {
+        const ord = Number(accessorySlot.thuTu);
+        if (!Number.isInteger(ord) || ord < 1) {
+          setFormError('Thứ tự ảnh phụ kiện phải là số nguyên dương (>= 1).');
+          return;
+        }
+        imagesPayload.push({
+          maAnh: accessorySlot.maAnh || undefined,
+          maMauSac: null,
+          matAnh: 'truoc',
+          duongDan: accessorySlot.duongDan.trim(),
+          thuTu: ord,
+        });
+      }
+    } else {
+      for (const col of activeVariantColors) {
+        for (const face of IMAGE_FACES) {
+          const slot = colorSlots[`${col.MaMauSac}_${face.key}`];
+          if (!slot?.duongDan?.trim()) continue;
+          const isDefFront =
+            String(col.MaMauSac) === String(effectiveDefaultColorId) && face.key === 'truoc';
+          const ord = isDefFront ? 1 : Number(slot.thuTu);
+          if (!Number.isInteger(ord) || ord < 1) {
+            setFormError(
+              `Ảnh ${col.TenMau} (${face.label}): Thứ tự phải là số nguyên dương (>= 1).`
+            );
+            return;
+          }
+          imagesPayload.push({
+            maAnh: slot.maAnh || undefined,
+            maMauSac: Number(col.MaMauSac),
+            matAnh: face.key,
+            duongDan: slot.duongDan.trim(),
+            thuTu: ord,
+          });
+        }
+      }
+
+      for (const leg of legacyImages) {
+        if (!leg.duongDan?.trim()) continue;
+        const ord = Number(leg.thuTu);
+        if (!Number.isInteger(ord) || ord < 1) {
+          setFormError('Thứ tự ảnh cũ phải là số nguyên dương (>= 1).');
+          return;
+        }
+        imagesPayload.push({
+          maAnh: leg.maAnh,
+          maMauSac: null,
+          matAnh: 'truoc',
+          duongDan: leg.duongDan.trim(),
+          thuTu: ord,
+        });
+      }
+    }
+
     setSaving(true);
     const path = editingId
       ? `/api/admin/products/${editingId}`
@@ -342,6 +745,11 @@ export default function AdminProducts({
           maDanhMuc: Number(form.maDanhMuc),
           giaBan: Number(form.giaBan),
           hoTroIn: isPrintAllowed ? form.hoTroIn : false,
+          images: imagesPayload,
+          defaultColorId:
+            !isAccessoryCategory && effectiveDefaultColorId
+              ? Number(effectiveDefaultColorId)
+              : null,
           variants: variantRows.map((r) => ({
             maBienThe: r.maBienThe || undefined,
             maMauSac: Number(r.maMauSac),
@@ -955,7 +1363,7 @@ export default function AdminProducts({
                   />
                 </div>
 
-                <div>
+                <div className="ap-form-full">
                   <label className="ap-field-label">Giá niêm yết (VND) *</label>
                   <input
                     type="number"
@@ -969,43 +1377,6 @@ export default function AdminProducts({
                     }
                     required
                   />
-                </div>
-
-                <div>
-                  <label className="ap-field-label">Ảnh đại diện</label>
-                  <div className="ap-upload-row">
-                    <div className="ap-upload-preview">
-                      {form.anhDaiDien ? (
-                        <img
-                          src={resolveImageUrl(form.anhDaiDien)}
-                          alt="Xem trước"
-                        />
-                      ) : (
-                        <ImageOff size={18} />
-                      )}
-                    </div>
-                    <div className="ap-upload-controls">
-                      <label className="ap-upload-btn">
-                        <Upload size={14} />
-                        <span>{uploadingImg ? 'Đang tải...' : 'Chọn ảnh từ máy'}</span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          hidden
-                          disabled={uploadingImg}
-                          onChange={handleUploadImage}
-                        />
-                      </label>
-                      <input
-                        className="ap-field-input ap-path-input"
-                        placeholder="Hoặc đường dẫn (/img/...)"
-                        value={form.anhDaiDien}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, anhDaiDien: e.target.value }))
-                        }
-                      />
-                    </div>
-                  </div>
                 </div>
 
                 <div className="ap-form-full">
@@ -1025,7 +1396,7 @@ export default function AdminProducts({
                 <div className="ap-form-full ap-variants-box">
                   <div className="ap-variants-head">
                     <span className="ap-field-label" style={{ marginBottom: 0 }}>
-                      Biến thể (Màu sắc / Kích cỡ / Tồn kho)
+                      Biến thể (Chỉ chọn Trắng, Đen, Be / Kích cỡ / Tồn kho)
                     </span>
                     <button
                       type="button"
@@ -1055,65 +1426,414 @@ export default function AdminProducts({
                           </tr>
                         </thead>
                         <tbody>
-                          {variantRows.map((row) => (
-                            <tr key={row.key}>
-                              <td>
-                                <select
-                                  className="ap-field-select"
-                                  value={row.maMauSac}
-                                  onChange={(e) =>
-                                    handleUpdateVariantRow(row.key, 'maMauSac', e.target.value)
-                                  }
-                                >
-                                  <option value="">-- Màu --</option>
-                                  {colors.map((c) => (
-                                    <option key={c.MaMauSac} value={c.MaMauSac}>
-                                      {c.TenMau}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td>
-                                <select
-                                  className="ap-field-select"
-                                  value={row.maKichThuoc}
-                                  onChange={(e) =>
-                                    handleUpdateVariantRow(row.key, 'maKichThuoc', e.target.value)
-                                  }
-                                >
-                                  <option value="">-- Size --</option>
-                                  {sizes.map((s) => (
-                                    <option key={s.MaKichThuoc} value={s.MaKichThuoc}>
-                                      {s.TenKichThuoc}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  className="ap-field-input"
-                                  value={row.soLuongTon}
-                                  onChange={(e) =>
-                                    handleUpdateVariantRow(row.key, 'soLuongTon', e.target.value)
-                                  }
-                                />
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="ap-icon-btn danger"
-                                  title="Xóa dòng biến thể"
-                                  onClick={() => handleRemoveVariantRow(row.key)}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
+                          {variantRows.map((row) => {
+                            const isLegacyColor =
+                              row.maMauSac && !allowedColorMap.has(String(row.maMauSac));
+                            return (
+                              <tr key={row.key}>
+                                <td>
+                                  <select
+                                    className="ap-field-select"
+                                    value={isLegacyColor ? '' : row.maMauSac}
+                                    onChange={(e) =>
+                                      handleUpdateVariantRow(row.key, 'maMauSac', e.target.value)
+                                    }
+                                  >
+                                    <option value="">-- Màu --</option>
+                                    {formColors.map((c) => (
+                                      <option key={c.MaMauSac} value={c.MaMauSac}>
+                                        {c.TenMau}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  {isLegacyColor && (
+                                    <span className="ap-legacy-color-note">
+                                      Màu cũ ({allColorNameMap.get(String(row.maMauSac)) || row.maMauSac}) ngoài 3 màu chuẩn — vui lòng chọn Trắng / Đen / Be
+                                    </span>
+                                  )}
+                                </td>
+                                <td>
+                                  <select
+                                    className="ap-field-select"
+                                    value={row.maKichThuoc}
+                                    onChange={(e) =>
+                                      handleUpdateVariantRow(row.key, 'maKichThuoc', e.target.value)
+                                    }
+                                  >
+                                    <option value="">-- Size --</option>
+                                    {sizes.map((s) => (
+                                      <option key={s.MaKichThuoc} value={s.MaKichThuoc}>
+                                        {s.TenKichThuoc}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    className="ap-field-input"
+                                    value={row.soLuongTon}
+                                    onChange={(e) =>
+                                      handleUpdateVariantRow(row.key, 'soLuongTon', e.target.value)
+                                    }
+                                  />
+                                </td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="ap-icon-btn danger"
+                                    title="Xóa dòng biến thể"
+                                    onClick={() => handleRemoveVariantRow(row.key)}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Hình ảnh sản phẩm (theo màu + mặt áo cho áo; 1 ảnh chung cho phụ kiện) */}
+                <div className="ap-form-full ap-images-box">
+                  <div className="ap-variants-head">
+                    <div>
+                      <span className="ap-field-label" style={{ marginBottom: 2 }}>
+                        {isAccessoryCategory
+                          ? 'Hình ảnh phụ kiện (1 ảnh chung, không gắn màu)'
+                          : 'Hình ảnh theo màu & mặt áo (Trước / Sau / Zoom)'}
+                      </span>
+                      <p className="ap-img-subnote">
+                        {isAccessoryCategory
+                          ? 'Phụ kiện dùng chung một ảnh đại diện từ máy hoặc thư viện public/img.'
+                          : 'Chỉ hiện các màu có trong biến thể. Thứ tự ảnh không trùng; mặt trước của màu mặc định đặt thứ tự 1.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {duplicateOrders.size > 0 && (
+                    <div className="ap-img-warn">
+                      Trùng thứ tự ảnh: {Array.from(duplicateOrders).join(', ')}. Vui lòng đặt thứ tự khác nhau.
+                    </div>
+                  )}
+
+                  {imagesLoading ? (
+                    <p className="ap-variants-empty">Đang tải danh sách hình ảnh...</p>
+                  ) : isAccessoryCategory ? (
+                    <div className="ap-img-slot ap-img-slot-single">
+                      <div className="ap-img-slot-top">
+                        <span className="ap-img-face-label">Ảnh chung phụ kiện</span>
+                        <label className="ap-img-order-label">
+                          Thứ tự
+                          <input
+                            type="number"
+                            min="1"
+                            className={`ap-img-order-input ${
+                              duplicateOrders.has(Number(accessorySlot.thuTu)) ? 'invalid' : ''
+                            }`}
+                            value={accessorySlot.thuTu}
+                            onChange={(e) =>
+                              setAccessorySlot((prev) => ({ ...prev, thuTu: e.target.value }))
+                            }
+                          />
+                        </label>
+                      </div>
+                      <div className="ap-img-slot-body">
+                        <div className="ap-upload-preview">
+                          {accessorySlot.duongDan ? (
+                            <img src={resolveImageUrl(accessorySlot.duongDan)} alt="Ảnh phụ kiện" />
+                          ) : (
+                            <ImageOff size={18} />
+                          )}
+                        </div>
+                        <div className="ap-img-slot-actions">
+                          <div className="ap-img-btn-row">
+                            <label className="ap-upload-btn">
+                              <Upload size={13} />
+                              <span>
+                                {uploadingSlotKey === 'accessory' ? 'Đang tải...' : 'Tải ảnh'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                hidden
+                                disabled={Boolean(uploadingSlotKey)}
+                                onChange={(e) =>
+                                  handleUploadSlotImage(e, { mode: 'accessory' })
+                                }
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              className="ap-upload-btn"
+                              onClick={() => {
+                                setPickerFolder('phu-kien');
+                                setPickerSearch('');
+                                setPickerTarget({
+                                  mode: 'accessory',
+                                  title: 'Chọn ảnh chung cho phụ kiện',
+                                });
+                              }}
+                            >
+                              <FolderOpen size={13} />
+                              <span>Chọn public/img</span>
+                            </button>
+                            {accessorySlot.duongDan && (
+                              <button
+                                type="button"
+                                className="ap-img-clear-btn"
+                                title="Xóa ảnh"
+                                onClick={() =>
+                                  setAccessorySlot({ maAnh: null, duongDan: '', thuTu: '1' })
+                                }
+                              >
+                                <X size={13} />
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            className="ap-field-input ap-path-input"
+                            placeholder="Đường dẫn ảnh (/img/phu-kien/...)"
+                            value={accessorySlot.duongDan}
+                            onChange={(e) =>
+                              setAccessorySlot((prev) => ({
+                                ...prev,
+                                duongDan: e.target.value,
+                                thuTu: prev.thuTu || '1',
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : activeVariantColors.length === 0 ? (
+                    <p className="ap-variants-empty">
+                      Chưa có màu hợp lệ trong bảng Biến thể. Vui lòng chọn ít nhất 1 biến thể (Trắng, Đen hoặc Be) để thêm ảnh theo màu.
+                    </p>
+                  ) : (
+                    <div className="ap-img-colors-list">
+                      {activeVariantColors.map((col) => {
+                        const cid = String(col.MaMauSac);
+                        const isDefault = cid === effectiveDefaultColorId;
+                        return (
+                          <div
+                            key={cid}
+                            className={`ap-img-color-group ${isDefault ? 'is-default' : ''}`}
+                          >
+                            <div className="ap-img-color-head">
+                              <div className="ap-img-color-title">
+                                <span
+                                  className="ap-color-dot"
+                                  style={{ backgroundColor: col.MaHex }}
+                                />
+                                <strong>{col.TenMau}</strong>
+                              </div>
+                              <button
+                                type="button"
+                                className={`ap-default-color-btn ${isDefault ? 'active' : ''}`}
+                                onClick={() => handleSetDefaultColor(cid)}
+                              >
+                                {isDefault ? '★ Màu mặc định (Trước = TT 1)' : 'Đặt làm mặc định'}
+                              </button>
+                            </div>
+
+                            <div className="ap-img-faces-grid">
+                              {IMAGE_FACES.map((face) => {
+                                const slotKey = `${cid}_${face.key}`;
+                                const slot = colorSlots[slotKey] || {
+                                  duongDan: '',
+                                  thuTu: '',
+                                };
+                                const isDefFront = isDefault && face.key === 'truoc';
+                                const displayOrder = isDefFront && slot.duongDan ? '1' : slot.thuTu;
+                                const isOrderDup =
+                                  Boolean(slot.duongDan?.trim()) &&
+                                  duplicateOrders.has(Number(displayOrder));
+
+                                return (
+                                  <div key={slotKey} className="ap-img-slot">
+                                    <div className="ap-img-slot-top">
+                                      <span className="ap-img-face-label">
+                                        {face.label}
+                                        {isDefFront && (
+                                          <em className="ap-img-def-tag">Mặc định</em>
+                                        )}
+                                      </span>
+                                      <label className="ap-img-order-label">
+                                        TT
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          disabled={isDefFront || !slot.duongDan?.trim()}
+                                          title={
+                                            isDefFront
+                                              ? 'Ảnh mặt trước màu mặc định luôn có thứ tự 1'
+                                              : 'Thứ tự hiển thị (không trùng)'
+                                          }
+                                          className={`ap-img-order-input ${
+                                            isOrderDup ? 'invalid' : ''
+                                          }`}
+                                          value={displayOrder}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            setColorSlots((prev) => ({
+                                              ...prev,
+                                              [slotKey]: {
+                                                ...(prev[slotKey] || {
+                                                  maAnh: null,
+                                                  maMauSac: cid,
+                                                  matAnh: face.key,
+                                                  duongDan: '',
+                                                }),
+                                                thuTu: val,
+                                              },
+                                            }));
+                                          }}
+                                        />
+                                      </label>
+                                    </div>
+
+                                    <div className="ap-img-slot-preview-box">
+                                      {slot.duongDan ? (
+                                        <img
+                                          src={resolveImageUrl(slot.duongDan)}
+                                          alt={`${col.TenMau} ${face.label}`}
+                                        />
+                                      ) : (
+                                        <div className="ap-img-empty-ph">
+                                          <ImageOff size={18} />
+                                          <span>Chưa có ảnh</span>
+                                        </div>
+                                      )}
+                                      {slot.duongDan && (
+                                        <button
+                                          type="button"
+                                          className="ap-img-corner-clear"
+                                          title="Xóa ảnh ô này"
+                                          onClick={() => applyColorSlotPath(cid, face.key, '')}
+                                        >
+                                          <X size={12} />
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    <div className="ap-img-btn-row">
+                                      <label className="ap-upload-btn ap-upload-btn-sm">
+                                        <Upload size={12} />
+                                        <span>
+                                          {uploadingSlotKey === slotKey ? 'Đang tải...' : 'Upload'}
+                                        </span>
+                                        <input
+                                          type="file"
+                                          accept="image/png,image/jpeg,image/webp"
+                                          hidden
+                                          disabled={Boolean(uploadingSlotKey)}
+                                          onChange={(e) =>
+                                            handleUploadSlotImage(e, {
+                                              mode: 'color',
+                                              colorId: cid,
+                                              face: face.key,
+                                            })
+                                          }
+                                        />
+                                      </label>
+                                      <button
+                                        type="button"
+                                        className="ap-upload-btn ap-upload-btn-sm"
+                                        onClick={() => {
+                                          setPickerFolder('all');
+                                          setPickerSearch('');
+                                          setPickerTarget({
+                                            mode: 'color',
+                                            colorId: cid,
+                                            face: face.key,
+                                            title: `Chọn ảnh ${col.TenMau} — ${face.label}`,
+                                          });
+                                        }}
+                                      >
+                                        <FolderOpen size={12} />
+                                        <span>Thư viện</span>
+                                      </button>
+                                    </div>
+
+                                    <input
+                                      className="ap-field-input ap-path-input"
+                                      placeholder="/img/..."
+                                      value={slot.duongDan}
+                                      onChange={(e) =>
+                                        applyColorSlotPath(cid, face.key, e.target.value)
+                                      }
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {!isAccessoryCategory && legacyImages.length > 0 && (
+                    <div className="ap-legacy-imgs-box">
+                      <p className="ap-legacy-imgs-title">
+                        Ảnh cũ chưa gắn màu (tương thích dữ liệu cũ):
+                      </p>
+                      {legacyImages.map((leg) => (
+                        <div key={leg.key} className="ap-legacy-img-row">
+                          <div className="ap-upload-preview">
+                            <img src={resolveImageUrl(leg.duongDan)} alt="Ảnh cũ" />
+                          </div>
+                          <div className="ap-legacy-img-meta">
+                            <span className="ap-legacy-path">{leg.duongDan}</span>
+                            <div className="ap-legacy-actions">
+                              <label className="ap-img-order-label">
+                                TT
+                                <input
+                                  type="number"
+                                  min="1"
+                                  className={`ap-img-order-input ${
+                                    duplicateOrders.has(Number(leg.thuTu)) ? 'invalid' : ''
+                                  }`}
+                                  value={leg.thuTu}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setLegacyImages((prev) =>
+                                      prev.map((x) =>
+                                        x.key === leg.key ? { ...x, thuTu: val } : x
+                                      )
+                                    );
+                                  }}
+                                />
+                              </label>
+                              <select
+                                className="ap-field-select ap-legacy-assign-select"
+                                value=""
+                                onChange={(e) => handleAssignLegacyToColor(leg.key, e.target.value)}
+                              >
+                                <option value="">Gán vào mặt trước màu...</option>
+                                {activeVariantColors.map((c) => (
+                                  <option key={c.MaMauSac} value={c.MaMauSac}>
+                                    {c.TenMau}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="ap-img-clear-btn"
+                                title="Xóa ảnh cũ này"
+                                onClick={() => handleRemoveLegacyImage(leg.key)}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1169,6 +1889,81 @@ export default function AdminProducts({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal chọn ảnh có sẵn trong public/img */}
+      {pickerTarget && (
+        <div className="aura-modal-backdrop ap-picker-backdrop" onClick={() => setPickerTarget(null)}>
+          <div className="aura-modal ap-picker-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="aura-modal-header">
+              <h3>{pickerTarget.title || 'Chọn ảnh từ thư viện public/img'}</h3>
+              <button
+                type="button"
+                className="aura-icon-btn"
+                onClick={() => setPickerTarget(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="aura-modal-body">
+              <div className="ap-picker-toolbar">
+                <div className="ap-picker-search">
+                  <Search size={14} />
+                  <input
+                    placeholder="Tìm tên tệp hoặc thư mục (vd: ao_thun, be, polo)..."
+                    value={pickerSearch}
+                    onChange={(e) => setPickerSearch(e.target.value)}
+                  />
+                </div>
+                <div className="ap-picker-folders">
+                  {PICKER_FOLDERS.map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      className={`ap-picker-chip ${pickerFolder === f.key ? 'active' : ''}`}
+                      onClick={() => setPickerFolder(f.key)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredLibraryImages.length === 0 ? (
+                <p className="ap-variants-empty">
+                  Không tìm thấy ảnh phù hợp trong thư mục public/img.
+                </p>
+              ) : (
+                <div className="ap-picker-grid">
+                  {filteredLibraryImages.map((imgPath) => (
+                    <button
+                      key={imgPath}
+                      type="button"
+                      className="ap-picker-item"
+                      onClick={() => {
+                        if (pickerTarget.mode === 'accessory') {
+                          setAccessorySlot((prev) => ({
+                            ...prev,
+                            duongDan: imgPath,
+                            thuTu: prev.thuTu || '1',
+                          }));
+                        } else {
+                          applyColorSlotPath(pickerTarget.colorId, pickerTarget.face, imgPath);
+                        }
+                        setPickerTarget(null);
+                      }}
+                    >
+                      <div className="ap-picker-thumb">
+                        <img src={resolveImageUrl(imgPath)} alt={imgPath} loading="lazy" />
+                      </div>
+                      <span className="ap-picker-path">{imgPath}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
