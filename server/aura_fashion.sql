@@ -399,7 +399,7 @@ INSERT INTO `AnhSanPham` (`MaAnh`, `MaSanPham`, `MaMauSac`, `DuongDan`, `MatAnh`
 -- SP 3: NU-THUN (Den, Be)
 (13, 3, 1, '/img/nu/den/thun_den_truoc.png', 'truoc', 1),
 (14, 3, 1, '/img/nu/den/thun_den_sau.png', 'sau', 2),
-(15, 3, 1, '/img/nu/den/thun_den_zoompng.png', 'zoom', 3),
+(15, 3, 1, '/img/nu/den/thun_den_zoom.png', 'zoom', 3),
 (16, 3, 3, '/img/nu/be/thun_be_truoc.png', 'truoc', 4),
 (17, 3, 3, '/img/nu/be/thun_be_sau.png', 'sau', 5),
 (18, 3, 3, '/img/nu/be/thun_be_zoom.png', 'zoom', 6),
