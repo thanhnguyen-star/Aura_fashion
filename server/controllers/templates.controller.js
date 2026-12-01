@@ -13,21 +13,19 @@ function parsePositions(raw) {
     }
 }
 
-function getPublicBaseUrl(req) {
-    const fromEnv = (process.env.PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
-    return fromEnv || `${req.protocol}://${req.get('host')}`;
-}
-
 function removeUploadedFile(file) {
     if (file?.path) fs.unlink(file.path, () => { });
 }
 
-// 1. Lấy danh sách mẫu in + thống kê KPI
+// 1. Lấy danh sách mẫu in + thống kê KPI + phân trang SQL
 async function getTemplates(req, res) {
     try {
         const type = req.query.type === 'LOGO' ? 'LOGO' : 'MAU_LON';
-        const search = (req.query.search || '').trim().toLowerCase();
+        const search = (req.query.search || '').trim();
         const sort = req.query.sort || 'newest';
+        const page = Math.max(1, Number(req.query.page) || 1);
+        const limit = Math.max(1, Math.min(48, Number(req.query.limit) || 12));
+        const offset = (page - 1) * limit;
 
         const statsSql = `
       SELECT
@@ -39,6 +37,25 @@ async function getTemplates(req, res) {
       FROM MauIn
     `;
 
+        const whereClauses = ['LoaiMau = ?'];
+        const params = [type];
+
+        if (search) {
+            whereClauses.push("(TenMauIn LIKE ? OR CONCAT('#', LPAD(MaMauIn, 4, '0')) LIKE ?)");
+            const like = `%${search}%`;
+            params.push(like, like);
+        }
+
+        const whereSql = whereClauses.join(' AND ');
+
+        let orderSql = 'MaMauIn DESC';
+        if (sort === 'name_asc') {
+            orderSql = 'TenMauIn ASC, MaMauIn DESC';
+        } else if (sort === 'active_first') {
+            orderSql = 'HienThi DESC, MaMauIn DESC';
+        }
+
+        const countSql = `SELECT COUNT(*) AS total FROM MauIn WHERE ${whereSql}`;
         const listSql = `
       SELECT
         MaMauIn,
@@ -51,16 +68,18 @@ async function getTemplates(req, res) {
         KichThuocPx,
         DungLuongBytes
       FROM MauIn
-      WHERE LoaiMau = ?
-      ORDER BY MaMauIn DESC
+      WHERE ${whereSql}
+      ORDER BY ${orderSql}
+      LIMIT ? OFFSET ?
     `;
 
-        const [[[stats]], [rows]] = await Promise.all([
+        const [[[stats]], [[{ total }]], [rows]] = await Promise.all([
             pool.query(statsSql),
-            pool.query(listSql, [type]),
+            pool.query(countSql, params),
+            pool.query(listSql, [...params, limit, offset]),
         ]);
 
-        let templates = rows.map((row) => ({
+        const templates = rows.map((row) => ({
             MaMauIn: row.MaMauIn,
             MaHienThi: `#${String(row.MaMauIn).padStart(4, '0')}`,
             TenMau: row.TenMauIn,
@@ -73,20 +92,6 @@ async function getTemplates(req, res) {
             DungLuongBytes: Number(row.DungLuongBytes || 0),
             HienThi: Boolean(row.HienThi),
         }));
-
-        if (search) {
-            templates = templates.filter(
-                (t) =>
-                    t.TenMau.toLowerCase().includes(search) ||
-                    t.MaHienThi.toLowerCase().includes(search)
-            );
-        }
-
-        if (sort === 'name_asc') {
-            templates.sort((a, b) => a.TenMau.localeCompare(b.TenMau, 'vi'));
-        } else if (sort === 'active_first') {
-            templates.sort((a, b) => Number(b.HienThi) - Number(a.HienThi));
-        }
 
         const totalMB =
             Math.round((Number(stats.tongDungLuongBytes) / (1024 * 1024)) * 10) / 10;
@@ -101,6 +106,12 @@ async function getTemplates(req, res) {
                 soLogoNho: Number(stats.soLogoNho),
             },
             templates,
+            pagination: {
+                page,
+                limit,
+                total: Number(total),
+                totalPages: Math.max(1, Math.ceil(Number(total) / limit)),
+            },
         });
     } catch (err) {
         console.error('[templates.controller > getTemplates]', err);
@@ -126,7 +137,7 @@ async function createTemplate(req, res) {
         let dungLuongBytes = 0;
 
         if (req.file) {
-            duongDanPNG = `${getPublicBaseUrl(req)}/uploads/templates/${req.file.filename}`;
+            duongDanPNG = `/uploads/templates/${req.file.filename}`;
             dungLuongBytes = req.file.size;
         }
 

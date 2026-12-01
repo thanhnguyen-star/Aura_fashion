@@ -132,6 +132,10 @@ export default function SanPhamTieuBieu({
               const gia = sanPham.GiaBan || sanPham.gia
               const anh = resolveImageUrl(sanPham.AnhDaiDien || sanPham.anh) || '/img/nam/den/thun_den_truoc.png'
               const nhan = sanPham.HoTroIn ? 'In theo mẫu' : sanPham.nhan || 'Mới'
+              const variants = Array.isArray(sanPham.variants) ? sanPham.variants : []
+              const defaultVariant =
+                variants.find((v) => Number(v.SoLuongTon) > 0) || null
+              const isOutOfStock = Boolean(sanPham.HetHang) || (variants.length > 0 && !defaultVariant)
 
               return (
                 <article
@@ -153,18 +157,29 @@ export default function SanPhamTieuBieu({
                     <button
                       className="nut-them-gio"
                       type="button"
+                      disabled={isOutOfStock}
                       onClick={(e) => {
                         e.stopPropagation()
+                        if (!defaultVariant) {
+                          onSelectProduct?.(id)
+                          return
+                        }
                         themVaoGio({
-                          id,
+                          id: `${id}-${defaultVariant.MaBienThe}`,
+                          productId: id,
+                          variantId: defaultVariant.MaBienThe,
+                          sku: defaultVariant.SKU,
                           ten,
                           gia,
                           anh,
+                          size: defaultVariant.TenKichThuoc || null,
+                          color: defaultVariant.TenMau || null,
+                          colorHex: defaultVariant.MaHex || null,
                         })
                       }}
                     >
                       <Plus />
-                      Thêm vào giỏ
+                      {isOutOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}
                     </button>
                   </div>
 

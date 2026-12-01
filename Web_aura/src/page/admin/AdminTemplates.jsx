@@ -17,6 +17,7 @@ import {
     API_BASE,
     adminFetch,
     getAuthToken,
+    resolveImageUrl,
     triggerUnauthorizedLogout,
 } from '../../utils/api';
 import '../css/adminTemplates.css';
@@ -30,6 +31,8 @@ export default function AdminTemplates({
     const [activeType, setActiveType] = useState('MAU_LON'); // 'MAU_LON' | 'LOGO'
     const [search, setSearch] = useState('');
     const [sortBy, setSortBy] = useState('newest');
+    const [page, setPage] = useState(1);
+    const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, totalPages: 1 });
 
     const [stats, setStats] = useState({
         tongArtwork: 0,
@@ -69,6 +72,7 @@ export default function AdminTemplates({
 
     const handleSwitchType = (nextType) => {
         setActiveType(nextType);
+        setPage(1);
     };
 
     const handleOpenUpload = () => {
@@ -85,6 +89,8 @@ export default function AdminTemplates({
         const params = new URLSearchParams({
             type: activeType,
             sort: sortBy,
+            page: String(page),
+            limit: '12',
         });
         if (search.trim()) params.set('search', search.trim());
 
@@ -92,6 +98,9 @@ export default function AdminTemplates({
             const data = await adminFetch(`/api/admin/templates?${params}`);
             setStats(data.stats);
             setTemplates(data.templates || []);
+            if (data.pagination) {
+                setPagination(data.pagination);
+            }
             setError('');
         } catch (err) {
             if (err.status === 401 || err.status === 403) {
@@ -102,7 +111,7 @@ export default function AdminTemplates({
         } finally {
             setLoading(false);
         }
-    }, [activeType, sortBy, search, onLogout]);
+    }, [activeType, sortBy, search, page, onLogout]);
 
     useEffect(() => {
         const timer = setTimeout(fetchTemplates, 200);
@@ -114,6 +123,12 @@ export default function AdminTemplates({
         window.addEventListener('click', closeMenu);
         return () => window.removeEventListener('click', closeMenu);
     }, []);
+
+    useEffect(() => {
+        return () => {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+        };
+    }, [previewUrl]);
 
     // Xử lý chọn / kéo thả file PNG + đọc kích thước pixel thực tế
     const handleSelectFile = (file) => {
@@ -266,7 +281,7 @@ export default function AdminTemplates({
             setError('Mẫu in này chưa có đường dẫn ảnh gốc.');
             return;
         }
-        window.open(item.DuongDanAnh, '_blank', 'noopener,noreferrer');
+        window.open(resolveImageUrl(item.DuongDanAnh), '_blank', 'noopener,noreferrer');
     };
 
     const handleRequestDelete = (item) => {
@@ -300,13 +315,27 @@ export default function AdminTemplates({
             onLogout={onLogout}
             onBackToStore={onBackToStore}
             searchQuery={search}
-            onSearchChange={setSearch}
+            onSearchChange={(val) => {
+                setSearch(val);
+                setPage(1);
+            }}
         >
 
             <div className="at-header">
                 <div>
                     <p className="at-eyebrow">KHO NGUYÊN BẢN · STUDIO ARCHIVE</p>
                     <h1 className="aura-page-title">Quản lý mẫu in</h1>
+                    <div className="aura-stats-strip" style={{ marginTop: 10 }}>
+                        <span className="aura-stat-pill">
+                            Tổng artwork: <strong>{stats.tongArtwork}</strong>
+                        </span>
+                        <span className="aura-stat-pill">
+                            Đang kích hoạt: <strong>{stats.dangKichHoat}</strong>
+                        </span>
+                        <span className="aura-stat-pill">
+                            Dung lượng: <strong>{stats.dungLuongMB} MB</strong> / {stats.gioiHanGB} GB
+                        </span>
+                    </div>
                 </div>
 
                 <div className="at-header-controls">
@@ -472,14 +501,20 @@ export default function AdminTemplates({
                             type="text"
                             placeholder="Lọc theo tên hoặc mã mẫu..."
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
+                            onChange={(e) => {
+                                setSearch(e.target.value);
+                                setPage(1);
+                            }}
                         />
                     </div>
 
                     <select
                         className="ap-status-select"
                         value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value)}
+                        onChange={(e) => {
+                            setSortBy(e.target.value);
+                            setPage(1);
+                        }}
                     >
                         <option value="newest">Mới cập nhật</option>
                         <option value="name_asc">Tên A → Z</option>
@@ -558,7 +593,7 @@ export default function AdminTemplates({
                                 </div>
 
                                 {item.DuongDanAnh ? (
-                                    <img src={item.DuongDanAnh} alt={item.TenMau} />
+                                    <img src={resolveImageUrl(item.DuongDanAnh)} alt={item.TenMau} />
                                 ) : (
                                     <ImageOff size={28} color="#9ca3af" />
                                 )}
@@ -592,6 +627,43 @@ export default function AdminTemplates({
                         </article>
                     ))}
                 </section>
+            )}
+
+            {!loading && pagination.totalPages > 1 && (
+                <div className="aura-pagination" style={{ marginBottom: 24 }}>
+                    <span className="aura-pagination-info">
+                        Trang <strong>{pagination.page}</strong> / {pagination.totalPages} · Tổng{' '}
+                        <strong>{pagination.total}</strong> mẫu in
+                    </span>
+                    <div className="aura-pagination-btns">
+                        <button
+                            type="button"
+                            className="aura-page-btn"
+                            disabled={pagination.page <= 1}
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        >
+                            Trước
+                        </button>
+                        {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
+                            <button
+                                key={p}
+                                type="button"
+                                className={`aura-page-btn ${pagination.page === p ? 'active' : ''}`}
+                                onClick={() => setPage(p)}
+                            >
+                                {p}
+                            </button>
+                        ))}
+                        <button
+                            type="button"
+                            className="aura-page-btn"
+                            disabled={pagination.page >= pagination.totalPages}
+                            onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                        >
+                            Sau
+                        </button>
+                    </div>
+                </div>
             )}
 
             {/* Modal Đổi tên mẫu in */}

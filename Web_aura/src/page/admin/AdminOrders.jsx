@@ -11,8 +11,9 @@ import {
   X,
   RefreshCw,
   Printer,
+  Trash2,
 } from 'lucide-react';
-import { adminFetch } from '../../utils/api';
+import { adminFetch, resolveImageUrl } from '../../utils/api';
 import AdminLayout from './AdminLayout';
 import '../css/adminOrders.css';
 
@@ -32,6 +33,22 @@ const STATUS_LABELS = {
   DA_GIAO: { text: 'Đã giao', icon: Package, className: 'DA_GIAO' },
   HUY: { text: 'Đã hủy', icon: XCircle, className: 'HUY' },
 };
+
+const ALLOWED_STATUS_TRANSITIONS = {
+  CHO_XAC_NHAN: ['DA_XAC_NHAN', 'DANG_GIAO', 'DA_GIAO', 'HUY'],
+  DA_XAC_NHAN: ['DANG_GIAO', 'DA_GIAO', 'HUY'],
+  DANG_GIAO: ['DA_GIAO', 'HUY'],
+  DA_GIAO: [],
+  HUY: [],
+};
+
+const STATUS_SELECT_OPTIONS = [
+  { value: 'CHO_XAC_NHAN', label: 'Chờ xác nhận' },
+  { value: 'DA_XAC_NHAN', label: 'Đã xác nhận (Cho phép in)' },
+  { value: 'DANG_GIAO', label: 'Đang giao hàng' },
+  { value: 'DA_GIAO', label: 'Đã giao thành công' },
+  { value: 'HUY', label: 'Hủy đơn hàng' },
+];
 
 function formatCurrency(val) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
@@ -58,6 +75,8 @@ export default function AdminOrders({
 }) {
   const [activeTab, setActiveTab] = useState(initialStatus);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState({
     tatCa: 0,
@@ -75,6 +94,8 @@ export default function AdminOrders({
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [deletingOrderId, setDeletingOrderId] = useState(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -83,14 +104,17 @@ export default function AdminOrders({
       const query = new URLSearchParams({
         status: activeTab,
         search,
-        page: 1,
-        limit: 50,
+        page: String(page),
+        limit: '10',
       });
 
       const res = await adminFetch(`/api/admin/orders?${query}`);
       if (res.success) {
         setOrders(res.data.orders);
         setStats(res.data.stats);
+        if (res.data.pagination) {
+          setPagination(res.data.pagination);
+        }
       }
     } catch (err) {
       console.error('Lỗi tải danh sách đơn:', err);
@@ -98,7 +122,7 @@ export default function AdminOrders({
     } finally {
       setLoading(false);
     }
-  }, [activeTab, search]);
+  }, [activeTab, search, page]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -161,6 +185,12 @@ export default function AdminOrders({
   // Cập nhật trạng thái thanh toán
   const handleTogglePayment = async () => {
     if (!selectedOrder) return;
+    if (
+      selectedOrder.TrangThai === 'DA_GIAO' &&
+      selectedOrder.TrangThaiThanhToan === 'DA_THANH_TOAN'
+    ) {
+      return;
+    }
     const newPayment = selectedOrder.TrangThaiThanhToan === 'DA_THANH_TOAN' ? 'CHUA_THANH_TOAN' : 'DA_THANH_TOAN';
 
     try {
@@ -178,6 +208,58 @@ export default function AdminOrders({
       alert('Lỗi cập nhật thanh toán: ' + err.message);
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  // Xóa 1 đơn hàng đã hủy
+  const handleDeleteOrder = async (order) => {
+    if (!order || order.TrangThai !== 'HUY') return;
+    const confirmed = window.confirm(
+      `Bạn có chắc chắn muốn xóa vĩnh viễn đơn hàng đã hủy ${order.MaHienThi}? Thao tác này không thể hoàn tác.`
+    );
+    if (!confirmed) return;
+
+    try {
+      setDeletingOrderId(order.MaDonHang);
+      const res = await adminFetch(`/api/admin/orders/${order.MaDonHang}`, {
+        method: 'DELETE',
+      });
+      if (res.success) {
+        if (selectedOrder?.MaDonHang === order.MaDonHang) {
+          setSelectedOrder(null);
+        }
+        fetchOrders();
+      }
+    } catch (err) {
+      alert('Lỗi xóa đơn hàng: ' + err.message);
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
+
+  // Xóa tất cả đơn hàng đã hủy
+  const handleDeleteAllCancelled = async () => {
+    if (!stats.daHuy) return;
+    const confirmed = window.confirm(
+      `Bạn có chắc chắn muốn xóa toàn bộ ${stats.daHuy} đơn hàng đã hủy? Thao tác này không thể hoàn tác.`
+    );
+    if (!confirmed) return;
+
+    try {
+      setBulkDeleting(true);
+      const res = await adminFetch('/api/admin/orders/cancelled', {
+        method: 'DELETE',
+      });
+      if (res.success) {
+        if (selectedOrder?.TrangThai === 'HUY') {
+          setSelectedOrder(null);
+        }
+        fetchOrders();
+      }
+    } catch (err) {
+      alert('Lỗi xóa các đơn hàng đã hủy: ' + err.message);
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -206,6 +288,11 @@ export default function AdminOrders({
       onSelectMenu={onNavigate}
       onLogout={onLogout}
       onBackToStore={onBackToStore}
+      searchQuery={search}
+      onSearchChange={(val) => {
+        setSearch(val);
+        setPage(1);
+      }}
     >
       <div className="ao-shell">
         {/* Header */}
@@ -239,7 +326,10 @@ export default function AdminOrders({
                 key={tab.id}
                 type="button"
                 className={`ao-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setPage(1);
+                }}
               >
                 <span>{tab.label}</span>
                 <span className="ao-tab-badge">{getTabCount(tab.id)}</span>
@@ -247,15 +337,31 @@ export default function AdminOrders({
             ))}
           </div>
 
-          <div className="ao-search-wrap">
-            <Search size={15} color="#71717a" />
-            <input
-              type="text"
-              placeholder="Tìm theo mã đơn, tên, SĐT..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="ao-search-input"
-            />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {stats.daHuy > 0 && (
+              <button
+                type="button"
+                className="ao-btn-delete-all"
+                disabled={bulkDeleting}
+                onClick={handleDeleteAllCancelled}
+              >
+                <Trash2 size={14} />
+                <span>{bulkDeleting ? 'Đang xóa...' : `Xóa tất cả đơn đã hủy (${stats.daHuy})`}</span>
+              </button>
+            )}
+            <div className="ao-search-wrap">
+              <Search size={15} color="#71717a" />
+              <input
+                type="text"
+                placeholder="Tìm theo mã đơn, tên, SĐT..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                className="ao-search-input"
+              />
+            </div>
           </div>
         </div>
 
@@ -332,14 +438,28 @@ export default function AdminOrders({
                         </span>
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="ao-btn-view"
-                          onClick={() => handleOpenDetail(order.MaDonHang)}
-                        >
-                          <Eye size={13} />
-                          <span>Chi tiết & In</span>
-                        </button>
+                        <div className="ao-actions-cell">
+                          <button
+                            type="button"
+                            className="ao-btn-view"
+                            onClick={() => handleOpenDetail(order.MaDonHang)}
+                          >
+                            <Eye size={13} />
+                            <span>Chi tiết & In</span>
+                          </button>
+                          {order.TrangThai === 'HUY' && (
+                            <button
+                              type="button"
+                              className="ao-btn-delete"
+                              disabled={deletingOrderId === order.MaDonHang}
+                              onClick={() => handleDeleteOrder(order)}
+                              title="Xóa đơn hàng đã hủy"
+                            >
+                              <Trash2 size={13} />
+                              <span>{deletingOrderId === order.MaDonHang ? 'Đang xóa...' : 'Xóa'}</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -348,6 +468,43 @@ export default function AdminOrders({
             </table>
           )}
         </div>
+
+        {!loading && !error && pagination.totalPages > 1 && (
+          <div className="aura-pagination">
+            <span className="aura-pagination-info">
+              Trang <strong>{pagination.page}</strong> / {pagination.totalPages} · Tổng{' '}
+              <strong>{pagination.total}</strong> đơn hàng
+            </span>
+            <div className="aura-pagination-btns">
+              <button
+                type="button"
+                className="aura-page-btn"
+                disabled={pagination.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Trước
+              </button>
+              {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`aura-page-btn ${pagination.page === p ? 'active' : ''}`}
+                  onClick={() => setPage(p)}
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="aura-page-btn"
+                disabled={pagination.page >= pagination.totalPages}
+                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+              >
+                Sau
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Loading chi tiết đơn hàng */}
         {loadingDetail && (
@@ -410,36 +567,83 @@ export default function AdminOrders({
 
                   <div className="ao-info-col ao-status-control">
                     <h4>Cập Nhật Trạng Thái Đơn</h4>
-                    <div>
-                      <label style={{ fontSize: '11px', color: '#71717a', display: 'block', marginBottom: '4px' }}>
-                        Trạng thái đơn hàng:
-                      </label>
-                      <select
-                        className="ao-select-status"
-                        value={selectedOrder.TrangThai}
-                        disabled={updatingStatus}
-                        onChange={(e) => handleChangeStatus(e.target.value)}
-                      >
-                        <option value="CHO_XAC_NHAN">Chờ xác nhận</option>
-                        <option value="DA_XAC_NHAN">Đã xác nhận (Cho phép in)</option>
-                        <option value="DANG_GIAO">Đang giao hàng</option>
-                        <option value="DA_GIAO">Đã giao thành công</option>
-                        <option value="HUY">Hủy đơn hàng</option>
-                      </select>
-                    </div>
+                    {(() => {
+                      const allowedNext = ALLOWED_STATUS_TRANSITIONS[selectedOrder.TrangThai] || [];
+                      const isTerminalStatus = allowedNext.length === 0;
+                      const isLockedPaidDelivered =
+                        selectedOrder.TrangThai === 'DA_GIAO' &&
+                        selectedOrder.TrangThaiThanhToan === 'DA_THANH_TOAN';
 
-                    <div>
-                      <button
-                        type="button"
-                        className="ao-btn-pay"
-                        disabled={updatingStatus}
-                        onClick={handleTogglePayment}
-                      >
-                        {selectedOrder.TrangThaiThanhToan === 'DA_THANH_TOAN'
-                          ? 'Đã ghi nhận ĐÃ THANH TOÁN (Click để đổi)'
-                          : '👉 Bấm xác nhận ĐÃ THANH TOÁN'}
-                      </button>
-                    </div>
+                      return (
+                        <>
+                          <div>
+                            <label style={{ fontSize: '11px', color: '#71717a', display: 'block', marginBottom: '4px' }}>
+                              Trạng thái đơn hàng:
+                            </label>
+                            <select
+                              className="ao-select-status"
+                              value={selectedOrder.TrangThai}
+                              disabled={updatingStatus || isTerminalStatus}
+                              onChange={(e) => handleChangeStatus(e.target.value)}
+                            >
+                              {STATUS_SELECT_OPTIONS.map((opt) => (
+                                <option
+                                  key={opt.value}
+                                  value={opt.value}
+                                  disabled={
+                                    opt.value !== selectedOrder.TrangThai &&
+                                    !allowedNext.includes(opt.value)
+                                  }
+                                >
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                            {isTerminalStatus && (
+                              <p style={{ margin: '5px 0 0', fontSize: '11.5px', color: '#71717a' }}>
+                                {selectedOrder.TrangThai === 'DA_GIAO'
+                                  ? 'Đơn đã giao thành công, không thể đổi trạng thái.'
+                                  : 'Đơn đã hủy, không thể khôi phục trạng thái.'}
+                              </p>
+                            )}
+                          </div>
+
+                          <div>
+                            <button
+                              type="button"
+                              className="ao-btn-pay"
+                              disabled={updatingStatus || isLockedPaidDelivered}
+                              onClick={handleTogglePayment}
+                            >
+                              {isLockedPaidDelivered
+                                ? 'Đã thanh toán (Đơn đã giao)'
+                                : selectedOrder.TrangThaiThanhToan === 'DA_THANH_TOAN'
+                                  ? 'Đã ghi nhận ĐÃ THANH TOÁN (Click để đổi)'
+                                  : '👉 Bấm xác nhận ĐÃ THANH TOÁN'}
+                            </button>
+                          </div>
+
+                          {selectedOrder.TrangThai === 'HUY' && (
+                            <div>
+                              <button
+                                type="button"
+                                className="ao-btn-delete"
+                                style={{ width: '100%', justifyContent: 'center' }}
+                                disabled={deletingOrderId === selectedOrder.MaDonHang}
+                                onClick={() => handleDeleteOrder(selectedOrder)}
+                              >
+                                <Trash2 size={13} />
+                                <span>
+                                  {deletingOrderId === selectedOrder.MaDonHang
+                                    ? 'Đang xóa đơn...'
+                                    : 'Xóa vĩnh viễn đơn đã hủy'}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -464,7 +668,7 @@ export default function AdminOrders({
                       {selectedOrder.artworks.map((art, idx) => (
                         <div key={idx} className="ao-artwork-card">
                           <img
-                            src={art.DuongDanPNG}
+                            src={resolveImageUrl(art.DuongDanPNG)}
                             alt={art.TenMauIn}
                             className="ao-artwork-preview"
                             onError={(e) => {
@@ -478,7 +682,7 @@ export default function AdminOrders({
                             <span className="ao-artwork-tag">Vị trí: {art.TenViTri}</span>
                             <br />
                             <a
-                              href={art.DuongDanPNG}
+                              href={resolveImageUrl(art.DuongDanPNG)}
                               download={`${selectedOrder.MaHienThi}_${art.TenViTri}_${art.TenMauIn}.png`}
                               target="_blank"
                               rel="noreferrer"
@@ -515,6 +719,18 @@ export default function AdminOrders({
                           <td>
                             <strong>{item.TenSanPhamLucMua}</strong>
                             <div style={{ fontSize: '11px', color: '#71717a' }}>SKU: {item.SKULucMua}</div>
+                            {Array.isArray(item.prints) && item.prints.length > 0 && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                                {item.prints.map((p, idx) => (
+                                  <span
+                                    key={`${item.MaDongDon}-${p.MaViTriIn}-${idx}`}
+                                    className="ao-artwork-tag"
+                                  >
+                                    In: {p.TenMauIn} ({p.TenViTri})
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </td>
                           <td>
                             Size: <strong>{item.KichThuocLucMua}</strong> · Màu: <strong>{item.MauSacLucMua}</strong>

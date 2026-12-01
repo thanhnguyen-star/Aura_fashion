@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Ban, Check, Lock, Info } from 'lucide-react';
+import { resolveImageUrl } from '../../utils/api.js';
 import './TuyChonIn.css';
 
 // SVG Áo Thun Tối Giản hỗ trợ đổi màu Hex động
@@ -139,7 +140,7 @@ export default function TuyChonIn({
               <span>25 × 30 cm</span>
             </div>
             <img
-              src={bigTemplate.DuongDanPNG}
+              src={resolveImageUrl(bigTemplate.DuongDanPNG)}
               alt={bigTemplate.TenMauIn}
               className="tci-big-print-img"
               onError={(e) => {
@@ -157,7 +158,7 @@ export default function TuyChonIn({
             }`}
           >
             <img
-              src={logoTemplate.DuongDanPNG}
+              src={resolveImageUrl(logoTemplate.DuongDanPNG)}
               alt={logoTemplate.TenMauIn}
               className="tci-logo-img"
               onError={(e) => {
@@ -270,7 +271,7 @@ export default function TuyChonIn({
                   )}
                   <div className="tci-opt-icon">
                     <img
-                      src={tpl.DuongDanPNG}
+                      src={resolveImageUrl(tpl.DuongDanPNG)}
                       alt={tpl.TenMauIn}
                       className="tci-opt-img"
                       onError={(e) => {
@@ -380,7 +381,7 @@ export default function TuyChonIn({
                       </div>
                     )}
                     <img
-                      src={tpl.DuongDanPNG}
+                      src={resolveImageUrl(tpl.DuongDanPNG)}
                       alt={tpl.TenMauIn}
                       className="tci-logo-img-thumb"
                       onError={(e) => {

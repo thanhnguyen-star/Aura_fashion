@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   ShoppingBag,
   ArrowRight,
@@ -11,8 +11,15 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { API_BASE, getAuthToken, saveAuthSession, triggerUnauthorizedLogout } from '../../utils/api';
+import { API_BASE, getAuthToken, resolveImageUrl, saveAuthSession, triggerUnauthorizedLogout } from '../../utils/api';
 import '../css/checkoutWizard.css';
+
+function createRequestKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `REQ-${crypto.randomUUID()}`;
+  }
+  return `REQ-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function formatCurrency(val) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
@@ -45,6 +52,23 @@ export default function CheckoutWizard({
 
   // Đồng hồ đếm ngược 15 phút cho VietQR
   const [countdown, setCountdown] = useState(15 * 60);
+
+  // Idempotency key ổn định cho mỗi phiên giỏ hàng để chống tạo trùng đơn
+  const cartSignature = useMemo(
+    () =>
+      cartItems
+        .map(
+          (i) =>
+            `${i.id}:${i.variantId || ''}:${i.soLuong || i.quantity || 1}:${i.printTemplateId || ''}:${i.printLocationId || ''}`
+        )
+        .join('|'),
+    [cartItems]
+  );
+  const requestKeyRef = useRef('');
+
+  useEffect(() => {
+    requestKeyRef.current = createRequestKey();
+  }, [cartSignature]);
 
   useEffect(() => {
     let timer;
@@ -106,6 +130,20 @@ export default function CheckoutWizard({
       return;
     }
 
+    const invalidItem = cartItems.find(
+      (item) => !Number.isInteger(Number(item.variantId)) || Number(item.variantId) <= 0
+    );
+    if (invalidItem) {
+      setOrderError(
+        `Sản phẩm "${invalidItem.ten || invalidItem.name || 'trong giỏ'}" chưa có biến thể màu/size hợp lệ. Vui lòng xóa khỏi giỏ và chọn lại.`
+      );
+      return;
+    }
+
+    if (!requestKeyRef.current) {
+      requestKeyRef.current = createRequestKey();
+    }
+
     try {
       setSubmitting(true);
 
@@ -116,8 +154,9 @@ export default function CheckoutWizard({
         diaChiGiao: resolvedDiaChiGiao,
         ghiChu: formData.ghiChu,
         phuongThuc: formData.phuongThuc,
+        maYeuCau: requestKeyRef.current,
         items: cartItems.map((item) => ({
-          variantId: item.variantId || 2,
+          variantId: Number(item.variantId),
           soLuong: item.soLuong || item.quantity || 1,
           donGia: item.gia || item.price || 0,
           tenSanPham: item.ten || item.name || 'Áo thun AURA',
@@ -127,6 +166,7 @@ export default function CheckoutWizard({
           hasPrint: Boolean(item.hasPrint),
           printTemplateId: item.printTemplateId || null,
           printLocationId: item.printLocationId || null,
+          ...(Array.isArray(item.prints) && item.prints.length > 0 ? { prints: item.prints } : {}),
         })),
       };
 
@@ -215,7 +255,7 @@ export default function CheckoutWizard({
                 <div className="cw-cart-items-box">
                   {cartItems.map((item) => (
                     <div className="cw-cart-item" key={item.id}>
-                      <img src={item.anh || '/img/nam/den/thun_den_truoc.png'} alt={item.ten} className="cw-item-img" />
+                      <img src={resolveImageUrl(item.anh) || '/img/nam/den/thun_den_truoc.png'} alt={item.ten} className="cw-item-img" />
 
                       <div className="cw-item-info">
                         <h3 className="cw-item-title">{item.ten}</h3>

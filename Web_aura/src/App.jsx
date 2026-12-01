@@ -21,6 +21,7 @@ import ChiTietSanPham from './page/store/ChiTietSanPham.jsx'
 import CheckoutWizard from './page/store/CheckoutWizard.jsx'
 import LichSuDonHang from './page/store/LichSuDonHang.jsx'
 import TrangDanhMuc from './page/store/TrangDanhMuc.jsx'
+import TrangThietKe from './page/store/TrangThietKe.jsx'
 import HoSoCaNhan from './page/store/HoSoCaNhan.jsx'
 import SearchModal from './components/SearchModal/SearchModal.jsx'
 import ProtectedRoute from './components/ProtectedRoute/ProtectedRoute.jsx'
@@ -336,6 +337,7 @@ export default function App() {
         printLocation: sanPham.printLocation || null,
         printTemplateId: sanPham.printTemplateId ?? null,
         printLocationId: sanPham.printLocationId ?? null,
+        prints: Array.isArray(sanPham.prints) ? sanPham.prints : undefined,
         hasPrint: Boolean(sanPham.hasPrint),
       }
 
@@ -356,6 +358,18 @@ export default function App() {
   const xoaKhoiGio = (id) => {
     setGioHang((danhSachHienTai) =>
       danhSachHienTai.filter((item) => item.id !== id),
+    )
+  }
+
+  const capNhatSoLuong = (id, delta) => {
+    setGioHang((danhSachHienTai) =>
+      danhSachHienTai
+        .map((item) => {
+          if (item.id !== id) return item
+          const nextQty = (item.soLuong || 1) + delta
+          return nextQty > 0 ? { ...item, soLuong: nextQty } : null
+        })
+        .filter(Boolean),
     )
   }
 
@@ -625,46 +639,22 @@ export default function App() {
           }}
         />
       ) : view === 'design' ? (
-        <section
-          style={{
-            minHeight: '60vh',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '16px',
-            padding: '48px 20px',
-            textAlign: 'center',
+        <TrangThietKe
+          designContext={designContext}
+          onBackToProduct={(prodId, colorHex) => {
+            if (prodId) {
+              setSelectedProductId(prodId)
+              setSelectedProductColor(colorHex || null)
+            }
+            setView('product-detail')
           }}
-        >
-          <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#09090b' }}>
-            Trang thiết kế in ấn đang được phát triển
-          </h1>
-          <button
-            type="button"
-            onClick={() => {
-              if (designContext?.productId) {
-                setSelectedProductId(designContext.productId)
-                setSelectedProductColor(designContext.colorHex || null)
-              }
-              setView('product-detail')
-            }}
-            style={{
-              background: '#09090b',
-              color: '#ffffff',
-              border: 'none',
-              padding: '12px 24px',
-              borderRadius: '2px',
-              fontSize: '13px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              cursor: 'pointer',
-            }}
-          >
-            Quay lại trang sản phẩm
-          </button>
-        </section>
+          onBackToStore={() => setView('store')}
+          onAddToCart={themVaoGio}
+          onBuyNow={() => {
+            setDangMoGioHang(false)
+            setView('checkout')
+          }}
+        />
       ) : (
         <main>
           <Banner />
@@ -701,6 +691,7 @@ export default function App() {
         dangMo={dangMoGioHang}
         dongGioHang={() => setDangMoGioHang(false)}
         xoaKhoiGio={xoaKhoiGio}
+        capNhatSoLuong={capNhatSoLuong}
         onOpenCheckout={() => {
           setDangMoGioHang(false)
           setView('checkout')

@@ -11,6 +11,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
+import { resolveImageUrl } from '../../utils/api'
 import './DauTrang.css'
 
 const ROOT_BANNER_IMAGE = {
@@ -107,7 +108,7 @@ export default function DauTrang({
       slug: cat.Slug,
       image:
         ROOT_BANNER_IMAGE[cat.Slug] ||
-        cat.AnhBia ||
+        resolveImageUrl(cat.AnhBia) ||
         '/img/nam/den/thun_den_truoc.png',
       eyebrow: cat.Slug === 'phu-kien' ? 'Điểm nhấn' : 'Bộ sưu tập',
       title:

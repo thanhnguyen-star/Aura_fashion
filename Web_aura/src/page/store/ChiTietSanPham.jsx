@@ -549,22 +549,24 @@ export default function ChiTietSanPham({
                   <span>Thêm Vào Giỏ Hàng — {formatCurrency(product.GiaBan)}</span>
                 </button>
 
-                <button
-                  type="button"
-                  className="ctsp-btn-design"
-                  onClick={() =>
-                    onStartDesign?.({
-                      productId: product.MaSanPham,
-                      variantId: activeVariant?.MaBienThe || null,
-                      colorId: selectedColor?.id || null,
-                      colorHex: selectedColor?.hex || null,
-                      size: selectedSize?.name || null,
-                    })
-                  }
-                >
-                  <Palette size={17} />
-                  <span>START DESIGN</span>
-                </button>
+                {Boolean(product.HoTroIn) && (
+                  <button
+                    type="button"
+                    className="ctsp-btn-design"
+                    onClick={() =>
+                      onStartDesign?.({
+                        productId: product.MaSanPham,
+                        variantId: activeVariant?.MaBienThe || null,
+                        colorId: selectedColor?.id || null,
+                        colorHex: selectedColor?.hex || null,
+                        size: selectedSize?.name || null,
+                      })
+                    }
+                  >
+                    <Palette size={17} />
+                    <span>START DESIGN</span>
+                  </button>
+                )}
               </div>
 
               {/* Thông tin sản phẩm */}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   LayoutGrid,
   Shirt,
@@ -36,6 +36,25 @@ export default function AdminLayout({
   children,
 }) {
   const [showQuickMenu, setShowQuickMenu] = useState(false);
+  const quickActionsRef = useRef(null);
+
+  useEffect(() => {
+    if (!showQuickMenu) return;
+    const handleOutside = (e) => {
+      if (quickActionsRef.current && !quickActionsRef.current.contains(e.target)) {
+        setShowQuickMenu(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setShowQuickMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [showQuickMenu]);
 
   return (
     <div className="aura-admin-shell">
@@ -116,18 +135,22 @@ export default function AdminLayout({
 
       <div className="aura-main-wrapper">
         <header className="aura-topbar">
-          <div className="aura-search-box">
-            <Search size={15} className="aura-search-icon" />
-            <input
-              type="text"
-              className="aura-search-input"
-              placeholder="Tìm đơn hàng, sản phẩm, mã in..."
-              value={searchQuery}
-              onChange={(e) => onSearchChange?.(e.target.value)}
-            />
-          </div>
+          {typeof onSearchChange === 'function' ? (
+            <div className="aura-search-box">
+              <Search size={15} className="aura-search-icon" />
+              <input
+                type="text"
+                className="aura-search-input"
+                placeholder="Tìm đơn hàng, sản phẩm, mã in..."
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div />
+          )}
 
-          <div className="aura-topbar-actions">
+          <div className="aura-topbar-actions" ref={quickActionsRef}>
             <span className="aura-system-pill">
               <span className="aura-system-dot" />
               HỆ THỐNG HOẠT ĐỘNG
@@ -136,7 +159,9 @@ export default function AdminLayout({
             <button
               type="button"
               className="aura-icon-btn"
-              aria-label="Thông báo"
+              aria-label="Xem đơn chờ xác nhận"
+              title="Xem đơn chờ xác nhận"
+              onClick={() => onSelectMenu?.('orders', { status: 'CHO_XAC_NHAN' })}
             >
               <Bell size={18} strokeWidth={1.8} />
               <span className="aura-bell-dot" />

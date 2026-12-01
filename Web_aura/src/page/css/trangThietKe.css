@@ -1,0 +1,292 @@
+/* ===== TRANG THIẾT KẾ IN ẤN STUDIO ===== */
+
+.ttk-shell {
+  background: #ffffff;
+  min-height: 75vh;
+  padding: 28px 0 64px;
+}
+
+.ttk-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.ttk-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 20px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid #e4e4e7;
+  flex-wrap: wrap;
+}
+
+.ttk-back-btn {
+  background: transparent;
+  border: 1px solid #d4d4d8;
+  color: #09090b;
+  padding: 8px 14px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.15s;
+}
+
+.ttk-back-btn:hover {
+  background: #09090b;
+  color: #ffffff;
+  border-color: #09090b;
+}
+
+.ttk-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #71717a;
+}
+
+.ttk-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 40px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .ttk-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}
+
+.ttk-preview-col {
+  position: sticky;
+  top: 88px;
+}
+
+@media (max-width: 960px) {
+  .ttk-preview-col {
+    position: static;
+  }
+}
+
+.ttk-config-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ttk-product-head {
+  border-bottom: 1px solid #f4f4f5;
+  padding-bottom: 16px;
+}
+
+.ttk-title {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 800;
+  color: #09090b;
+  letter-spacing: -0.02em;
+}
+
+.ttk-price-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+}
+
+.ttk-price {
+  font-weight: 700;
+  color: #09090b;
+}
+
+.ttk-sku {
+  font-size: 12px;
+  color: #71717a;
+}
+
+.ttk-variant-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: #fafafa;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+}
+
+.ttk-opt-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #52525b;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.ttk-colors {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ttk-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ttk-color-chip.active {
+  border-color: #09090b;
+  background: #09090b;
+  color: #ffffff;
+}
+
+.ttk-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+}
+
+.ttk-sizes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ttk-size-btn {
+  min-width: 44px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ttk-size-btn.active {
+  border-color: #09090b;
+  background: #09090b;
+  color: #ffffff;
+}
+
+.ttk-size-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.ttk-qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ttk-qty-ctrl {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #d4d4d8;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.ttk-qty-ctrl button {
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.ttk-qty-ctrl span {
+  min-width: 34px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ttk-stock-note {
+  font-size: 12px;
+  color: #52525b;
+}
+
+.ttk-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+@media (max-width: 560px) {
+  .ttk-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ttk-btn-primary {
+  background: #09090b;
+  color: #ffffff;
+  border: none;
+  padding: 13px 18px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ttk-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ttk-btn-secondary {
+  background: #ffffff;
+  color: #09090b;
+  border: 1px solid #09090b;
+  padding: 13px 18px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ttk-btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

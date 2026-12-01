@@ -231,10 +231,11 @@ async function getDashboard(req, res) {
         ? "DATE_FORMAT(NgayDat, '%Y-%m')"
         : "DATE_FORMAT(NgayDat, '%Y-%m-%d')";
 
-    // 1. KPI kỳ này & kỳ trước (LOẠI toàn bộ đơn HUY trong SQL)
+    // 1. KPI kỳ này & kỳ trước (Doanh thu thực nhận từ đơn đã thanh toán & chưa hủy; Tổng đơn loại đơn HUY)
     const periodKpiSql = `
       SELECT
-        COALESCE(SUM(TongThanhToan), 0) AS revenue,
+        COALESCE(SUM(CASE WHEN TrangThaiThanhToan = 'DA_THANH_TOAN' THEN TongThanhToan ELSE 0 END), 0) AS revenue,
+        COALESCE(SUM(CASE WHEN TrangThaiThanhToan = 'DA_THANH_TOAN' THEN 1 ELSE 0 END), 0) AS paidOrders,
         COUNT(*) AS orders
       FROM DonHang
       WHERE TrangThai <> 'HUY'
@@ -249,11 +250,11 @@ async function getDashboard(req, res) {
       WHERE TrangThai = 'CHO_XAC_NHAN'
     `;
 
-    // 3. Dữ liệu chuỗi thời gian theo múi giờ Asia/Ho_Chi_Minh (LOẠI đơn HUY)
+    // 3. Dữ liệu chuỗi thời gian theo múi giờ Asia/Ho_Chi_Minh (Doanh thu thực nhận: đã thanh toán & chưa hủy)
     const seriesSql = `
       SELECT
         ${groupExpr} AS bucketKey,
-        COALESCE(SUM(TongThanhToan), 0) AS revenue,
+        COALESCE(SUM(CASE WHEN TrangThaiThanhToan = 'DA_THANH_TOAN' THEN TongThanhToan ELSE 0 END), 0) AS revenue,
         COUNT(*) AS orders
       FROM DonHang
       WHERE TrangThai <> 'HUY'
@@ -263,7 +264,7 @@ async function getDashboard(req, res) {
       ORDER BY bucketKey ASC
     `;
 
-    // 4. Cơ cấu doanh thu theo Danh mục (LOẠI đơn HUY)
+    // 4. Cơ cấu doanh thu theo Danh mục (chỉ tính đơn chưa hủy & đã thanh toán)
     const categorySql = `
       SELECT
         COALESCE(dm.MaDanhMuc, 0) AS categoryId,
@@ -275,6 +276,7 @@ async function getDashboard(req, res) {
       LEFT JOIN SanPham sp ON sp.MaSanPham = bt.MaSanPham
       LEFT JOIN DanhMuc dm ON dm.MaDanhMuc = sp.MaDanhMuc
       WHERE dh.TrangThai <> 'HUY'
+        AND dh.TrangThaiThanhToan = 'DA_THANH_TOAN'
         AND dh.NgayDat >= ?
         AND dh.NgayDat <= ?
       GROUP BY COALESCE(dm.MaDanhMuc, 0), COALESCE(dm.TenDanhMuc, 'Khác')
@@ -300,11 +302,13 @@ async function getDashboard(req, res) {
 
     const curRevenue = Number(curKpi.revenue) || 0;
     const curOrders = Number(curKpi.orders) || 0;
-    const curAov = curOrders > 0 ? Math.round(curRevenue / curOrders) : 0;
+    const curPaidOrders = Number(curKpi.paidOrders) || 0;
+    const curAov = curPaidOrders > 0 ? Math.round(curRevenue / curPaidOrders) : 0;
 
     const prevRevenue = Number(prevKpi.revenue) || 0;
     const prevOrders = Number(prevKpi.orders) || 0;
-    const prevAov = prevOrders > 0 ? Math.round(prevRevenue / prevOrders) : 0;
+    const prevPaidOrders = Number(prevKpi.paidOrders) || 0;
+    const prevAov = prevPaidOrders > 0 ? Math.round(prevRevenue / prevPaidOrders) : 0;
 
     const curMap = new Map(curSeriesRows.map((r) => [r.bucketKey, Number(r.revenue) || 0]));
     const prevMap = new Map(prevSeriesRows.map((r) => [r.bucketKey, Number(r.revenue) || 0]));

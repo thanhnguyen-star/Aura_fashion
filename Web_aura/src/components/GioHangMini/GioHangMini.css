@@ -100,6 +100,40 @@
   font-size: 11px;
 }
 
+.gio-hang-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+
+.gio-hang-qty-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--mau-vien);
+  background: var(--mau-trang);
+  color: var(--mau-den);
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gio-hang-qty-btn:hover {
+  border-color: var(--mau-den);
+}
+
+.gio-hang-qty-val {
+  min-width: 18px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .san-pham-trong-gio strong {
   font-size: 12px;
 }

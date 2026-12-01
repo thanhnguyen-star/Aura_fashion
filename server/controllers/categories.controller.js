@@ -467,18 +467,26 @@ async function reorderCategory(req, res) {
       return res.json({ message: 'Đã ở vị trí giới hạn', moved: false });
     }
 
-    // Chuẩn hóa lại ThuTu 1..n rồi hoán đổi vị trí
+    // Chuẩn hóa lại ThuTu 1..n rồi hoán đổi vị trí (1 batch UPDATE)
     const reordered = [...siblings];
     const temp = reordered[idx];
     reordered[idx] = reordered[swapIdx];
     reordered[swapIdx] = temp;
 
+    const caseSql = reordered.map(() => 'WHEN ? THEN ?').join(' ');
+    const caseParams = [];
+    const ids = [];
     for (let i = 0; i < reordered.length; i += 1) {
-      await conn.query('UPDATE DanhMuc SET ThuTu = ? WHERE MaDanhMuc = ?', [
-        i + 1,
-        reordered[i].MaDanhMuc,
-      ]);
+      const catId = Number(reordered[i].MaDanhMuc);
+      caseParams.push(catId, i + 1);
+      ids.push(catId);
     }
+    await conn.query(
+      `UPDATE DanhMuc
+       SET ThuTu = CASE MaDanhMuc ${caseSql} ELSE ThuTu END
+       WHERE MaDanhMuc IN (${ids.map(() => '?').join(',')})`,
+      [...caseParams, ...ids]
+    );
 
     await conn.commit();
     res.json({ message: 'Đã cập nhật thứ tự danh mục', moved: true });

@@ -91,10 +91,6 @@ function buildCategoryTree(flatRows, sortBy = 'order_asc') {
       }
     }
 
-    if (!node.AnhDaiDien && node.AnhBia) {
-      node.AnhDaiDien = node.AnhBia;
-    }
-
     node.SoSanPham = sumProducts;
     node.SoSanPhamHoatDong = sumActiveProducts;
     node.children.sort(comparator);

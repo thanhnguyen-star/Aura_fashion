@@ -10,7 +10,7 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { saveAuthSession } from '../../utils/api.js';
+import { API_BASE, saveAuthSession } from '../../utils/api.js';
 import { sendRegistrationOtp } from '../../utils/registrationOtp.js';
 import './AuthModal.css';
 
@@ -138,7 +138,7 @@ export default function AuthModal({
     if (mode === 'login') {
       try {
         setLoading(true);
-        const res = await fetch('http://localhost:5000/api/auth/login', {
+        const res = await fetch(`${API_BASE}/api/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -225,7 +225,7 @@ export default function AuthModal({
         ...(isGmail ? { otp: otpCode.trim() } : {}),
       };
 
-      const res = await fetch('http://localhost:5000/api/auth/register', {
+      const res = await fetch(`${API_BASE}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -309,7 +309,7 @@ export default function AuthModal({
     try {
       setLoading(true);
       setErrorMessage('');
-      const res = await fetch('http://localhost:5000/api/auth/google-login', {
+      const res = await fetch(`${API_BASE}/api/auth/google-login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

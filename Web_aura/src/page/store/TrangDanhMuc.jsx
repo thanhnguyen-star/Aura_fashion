@@ -120,16 +120,6 @@ function IconDanhMucCon({ icon }) {
   }
 }
 
-function collectSubtreeIds(node) {
-  const ids = new Set([Number(node.MaDanhMuc)]);
-  for (const child of node.children || []) {
-    for (const cid of collectSubtreeIds(child)) {
-      ids.add(cid);
-    }
-  }
-  return ids;
-}
-
 function resolveCatalogContext(tree, categorySlug) {
   if (!categorySlug || categorySlug === 'all') {
     return { rootNode: null, targetNode: null, childSlugFromRoute: null };
@@ -180,43 +170,27 @@ export default function TrangDanhMuc({
   const [sortBy, setSortBy] = useState(initialSort);
   const [viewMode, setViewMode] = useState('grid');
   const [favorites, setFavorites] = useState(() => new Set());
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, totalPages: 1 });
 
   const tree = useMemo(
     () => (propTree.length > 0 ? propTree : localTree),
     [propTree, localTree],
   );
 
+  // Tải cây danh mục nếu chưa truyền từ App
   useEffect(() => {
+    if (propTree.length > 0) return;
     let isMounted = true;
-    const loadData = async () => {
-      try {
-        setLoading(true);
-        const [prodRes, catRes] = await Promise.all([
-          fetch(`${API_BASE}/api/store/products`),
-          propTree.length === 0
-            ? fetch(`${API_BASE}/api/store/categories`)
-            : Promise.resolve(null),
-        ]);
-
-        const prodJson = await prodRes.json().catch(() => ({}));
-        if (isMounted && prodRes.ok && prodJson.success) {
-          setProducts(prodJson.data || []);
+    fetch(`${API_BASE}/api/store/categories`)
+      .then((res) => res.json().then((json) => ({ ok: res.ok, json })))
+      .then(({ ok, json }) => {
+        if (isMounted && ok && json.success) {
+          setLocalTree(json.tree || []);
         }
+      })
+      .catch((err) => console.error('Lỗi tải cây danh mục:', err));
 
-        if (catRes) {
-          const catJson = await catRes.json().catch(() => ({}));
-          if (isMounted && catRes.ok && catJson.success) {
-            setLocalTree(catJson.tree || []);
-          }
-        }
-      } catch (err) {
-        console.error('Lỗi tải dữ liệu trang danh mục:', err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    loadData();
     return () => {
       isMounted = false;
     };
@@ -241,6 +215,83 @@ export default function TrangDanhMuc({
     }
     return null;
   }, [tree, effectiveSub]);
+
+  const isAccessoryCategory = activeRoot?.Slug === 'phu-kien';
+  const showSizes = !isAccessoryCategory;
+  const priceOptions = isAccessoryCategory
+    ? PRICE_RANGES_ACCESSORIES
+    : PRICE_RANGES_DEFAULT;
+
+  const activeCategoryQuerySlug = useMemo(() => {
+    if (activeSubNode?.Slug) return activeSubNode.Slug;
+    if (effectiveSub && effectiveSub !== 'all') return effectiveSub;
+    if (activeRoot?.Slug) return activeRoot.Slug;
+    if (categorySlug && categorySlug !== 'all') return categorySlug;
+    return '';
+  }, [activeSubNode, effectiveSub, activeRoot, categorySlug]);
+
+  // Tải danh sách sản phẩm phân trang từ server theo bộ lọc hiện tại
+  useEffect(() => {
+    let isMounted = true;
+    const priceRule =
+      priceOptions.find((m) => m.id === appliedPrice) || priceOptions[0];
+
+    const query = new URLSearchParams({
+      page: String(page),
+      limit: '12',
+      sort: sortBy,
+    });
+    if (activeCategoryQuerySlug) query.set('categorySlug', activeCategoryQuerySlug);
+    if (showSizes && appliedSize) query.set('size', appliedSize);
+    if (appliedColor) {
+      const hexList = Array.from(getValidColorHexSet(appliedColor) || []);
+      if (hexList.length > 0) query.set('color', hexList.join(','));
+    }
+    if (priceRule && Number.isFinite(priceRule.min) && priceRule.min > 0) {
+      query.set('minPrice', String(priceRule.min));
+    }
+    if (priceRule && Number.isFinite(priceRule.max)) {
+      query.set('maxPrice', String(priceRule.max));
+    }
+
+    const loadProducts = async () => {
+      try {
+        setLoading(true);
+        const prodRes = await fetch(`${API_BASE}/api/store/products?${query}`);
+        const prodJson = await prodRes.json().catch(() => ({}));
+        if (isMounted && prodRes.ok && prodJson.success) {
+          setProducts(prodJson.data || []);
+          setPagination(
+            prodJson.pagination || {
+              page,
+              limit: 12,
+              total: (prodJson.data || []).length,
+              totalPages: 1,
+            },
+          );
+        }
+      } catch (err) {
+        console.error('Lỗi tải dữ liệu trang danh mục:', err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadProducts();
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    refreshKey,
+    page,
+    sortBy,
+    activeCategoryQuerySlug,
+    showSizes,
+    appliedSize,
+    appliedColor,
+    appliedPrice,
+    priceOptions,
+  ]);
 
   const rootTabs = useMemo(
     () => [
@@ -293,12 +344,6 @@ export default function TrangDanhMuc({
     return items;
   }, [activeRoot, tree]);
 
-  const isAccessoryCategory = activeRoot?.Slug === 'phu-kien';
-  const showSizes = !isAccessoryCategory;
-  const priceOptions = isAccessoryCategory
-    ? PRICE_RANGES_ACCESSORIES
-    : PRICE_RANGES_DEFAULT;
-
   const resetFilters = () => {
     setSelectedSub('all');
     setDraftSize('');
@@ -307,6 +352,7 @@ export default function TrangDanhMuc({
     setAppliedSize('');
     setAppliedColor('');
     setAppliedPrice('all');
+    setPage(1);
     if (resolvedContext.childSlugFromRoute && activeRoot) {
       onChangeCategory?.(activeRoot.Slug);
     }
@@ -320,10 +366,12 @@ export default function TrangDanhMuc({
     setAppliedSize('');
     setAppliedColor('');
     setAppliedPrice('all');
+    setPage(1);
     onChangeCategory?.(slug);
   };
 
   const handleSelectSidebarItem = (itemId) => {
+    setPage(1);
     if (itemId === 'all' && resolvedContext.childSlugFromRoute && activeRoot) {
       setSelectedSub('all');
       onChangeCategory?.(activeRoot.Slug);
@@ -336,6 +384,7 @@ export default function TrangDanhMuc({
     setAppliedSize(draftSize);
     setAppliedColor(draftColor);
     setAppliedPrice(draftPrice);
+    setPage(1);
   };
 
   const toggleFavorite = (e, id) => {
@@ -348,63 +397,7 @@ export default function TrangDanhMuc({
     });
   };
 
-  const danhSachLoc = useMemo(() => {
-    const priceRule =
-      priceOptions.find((m) => m.id === appliedPrice) || priceOptions[0];
-
-    let allowedCatIds = null;
-    if (activeSubNode) {
-      allowedCatIds = collectSubtreeIds(activeSubNode);
-    } else if (activeRoot) {
-      allowedCatIds = collectSubtreeIds(activeRoot);
-    }
-
-    let list = allowedCatIds
-      ? products.filter((sp) => allowedCatIds.has(Number(sp.MaDanhMuc)))
-      : [...products];
-
-    if (showSizes && appliedSize) {
-      list = list.filter((sp) => (sp.sizes || []).includes(appliedSize));
-    }
-
-    if (appliedColor) {
-      const validHexes = getValidColorHexSet(appliedColor);
-      list = list.filter((sp) =>
-        (sp.colors || []).some((hex) => validHexes?.has(String(hex).toUpperCase())),
-      );
-    }
-
-    list = list.filter(
-      (sp) => Number(sp.GiaBan) >= priceRule.min && Number(sp.GiaBan) <= priceRule.max,
-    );
-
-    const sorted = [...list];
-    if (sortBy === 'price-asc') {
-      sorted.sort((a, b) => Number(a.GiaBan) - Number(b.GiaBan));
-    } else if (sortBy === 'price-desc') {
-      sorted.sort((a, b) => Number(b.GiaBan) - Number(a.GiaBan));
-    } else if (sortBy === 'newest') {
-      sorted.sort((a, b) => Number(b.MaSanPham) - Number(a.MaSanPham));
-    } else {
-      sorted.sort(
-        (a, b) =>
-          (b.NoiBat ? 1 : 0) - (a.NoiBat ? 1 : 0) ||
-          Number(b.MaSanPham) - Number(a.MaSanPham),
-      );
-    }
-
-    return sorted;
-  }, [
-    products,
-    priceOptions,
-    appliedPrice,
-    activeSubNode,
-    activeRoot,
-    showSizes,
-    appliedSize,
-    appliedColor,
-    sortBy,
-  ]);
+  const danhSachLoc = products;
 
   const hasActiveFilter =
     effectiveSub !== 'all' ||
@@ -614,7 +607,16 @@ export default function TrangDanhMuc({
         <div className="tdm-main">
           <div className="tdm-toolbar">
             <p className="tdm-count">
-              Hiển thị <strong>{danhSachLoc.length > 0 ? 1 : 0} – {danhSachLoc.length}</strong> / {danhSachLoc.length} sản phẩm
+              {(() => {
+                const total = pagination.total || danhSachLoc.length;
+                const start = danhSachLoc.length > 0 ? (pagination.page - 1) * pagination.limit + 1 : 0;
+                const end = danhSachLoc.length > 0 ? start + danhSachLoc.length - 1 : 0;
+                return (
+                  <>
+                    Hiển thị <strong>{start} – {end}</strong> / {total} sản phẩm
+                  </>
+                );
+              })()}
             </p>
 
             <div className="tdm-toolbar-right">
@@ -622,7 +624,10 @@ export default function TrangDanhMuc({
                 <span>Sắp xếp theo:</span>
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPage(1);
+                  }}
                   className="tdm-sort-select"
                 >
                   <option value="popular">Phổ biến nhất</option>
@@ -707,44 +712,89 @@ export default function TrangDanhMuc({
                         <span className="tdm-price">{dinhDangTien(sp.GiaBan)}</span>
                       </div>
 
-                      <button
-                        type="button"
-                        className="tdm-add-cart-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const chosenVariant = pickVariantForCart(sp, appliedColor, appliedSize);
-                          if (chosenVariant) {
-                            themVaoGio({
-                              id: `${sp.MaSanPham}-${chosenVariant.MaBienThe}`,
-                              productId: sp.MaSanPham,
-                              variantId: chosenVariant.MaBienThe,
-                              sku: chosenVariant.SKU,
-                              ten: sp.TenSanPham,
-                              gia: sp.GiaBan,
-                              anh: cardImg,
-                              size: chosenVariant.TenKichThuoc || sp.sizes?.[0] || null,
-                              color: chosenVariant.TenMau || null,
-                              colorHex: chosenVariant.MaHex || null,
-                            });
-                          } else {
-                            themVaoGio({
-                              id: sp.MaSanPham,
-                              productId: sp.MaSanPham,
-                              ten: sp.TenSanPham,
-                              gia: sp.GiaBan,
-                              anh: cardImg,
-                              size: sp.sizes?.[0] || null,
-                            });
-                          }
-                        }}
-                      >
-                        <ShoppingCart size={14} />
-                        <span>Thêm vào giỏ</span>
-                      </button>
+                      {(() => {
+                        const chosenVariant = pickVariantForCart(sp, appliedColor, appliedSize);
+                        const isOutOfStock = !chosenVariant || Number(chosenVariant.SoLuongTon) <= 0 || Boolean(sp.HetHang);
+                        return (
+                          <button
+                            type="button"
+                            className="tdm-add-cart-btn"
+                            disabled={isOutOfStock}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!chosenVariant) {
+                                onSelectProduct?.(sp.MaSanPham, appliedColor || null);
+                                return;
+                              }
+                              themVaoGio({
+                                id: `${sp.MaSanPham}-${chosenVariant.MaBienThe}`,
+                                productId: sp.MaSanPham,
+                                variantId: chosenVariant.MaBienThe,
+                                sku: chosenVariant.SKU,
+                                ten: sp.TenSanPham,
+                                gia: sp.GiaBan,
+                                anh: cardImg,
+                                size: chosenVariant.TenKichThuoc || sp.sizes?.[0] || null,
+                                color: chosenVariant.TenMau || null,
+                                colorHex: chosenVariant.MaHex || null,
+                              });
+                            }}
+                          >
+                            <ShoppingCart size={14} />
+                            <span>{isOutOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}</span>
+                          </button>
+                        );
+                      })()}
                     </div>
                   </article>
                 );
               })}
+            </div>
+          )}
+
+          {!loading && pagination.totalPages > 1 && (
+            <div className="tdm-pagination">
+              <span className="tdm-pagination-info">
+                Trang <strong>{pagination.page}</strong> / {pagination.totalPages} · Tổng{' '}
+                <strong>{pagination.total}</strong> sản phẩm
+              </span>
+              <div className="tdm-pagination-btns">
+                <button
+                  type="button"
+                  className="tdm-page-btn"
+                  disabled={pagination.page <= 1}
+                  onClick={() => {
+                    setPage((p) => Math.max(1, p - 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  Trước
+                </button>
+                {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`tdm-page-btn ${pagination.page === p ? 'active' : ''}`}
+                    onClick={() => {
+                      setPage(p);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="tdm-page-btn"
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => {
+                    setPage((p) => Math.min(pagination.totalPages, p + 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  Sau
+                </button>
+              </div>
             </div>
           )}
         </div>

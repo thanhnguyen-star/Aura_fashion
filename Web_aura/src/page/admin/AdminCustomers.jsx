@@ -35,6 +35,8 @@ function formatDate(dateStr) {
 export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBackToStore }) {
   const [activeTab, setActiveTab] = useState('all');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [customers, setCustomers] = useState([]);
   const [stats, setStats] = useState({
     tongKhachHang: 0,
@@ -52,14 +54,17 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
       const query = new URLSearchParams({
         status: activeTab,
         search,
-        page: 1,
-        limit: 50,
+        page: String(page),
+        limit: '10',
       });
 
       const res = await adminFetch(`/api/admin/customers?${query}`);
       if (res.success) {
         setCustomers(res.data.customers);
         setStats(res.data.stats);
+        if (res.data.pagination) {
+          setPagination(res.data.pagination);
+        }
       }
     } catch (err) {
       console.error('Lỗi tải danh sách khách hàng:', err);
@@ -67,7 +72,7 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
     } finally {
       setLoading(false);
     }
-  }, [activeTab, search]);
+  }, [activeTab, search, page]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -126,6 +131,11 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
       onSelectMenu={onNavigate}
       onLogout={onLogout}
       onBackToStore={onBackToStore}
+      searchQuery={search}
+      onSearchChange={(val) => {
+        setSearch(val);
+        setPage(1);
+      }}
     >
       <div className="ac-shell">
         {/* Header */}
@@ -165,7 +175,10 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
                 key={tab.id}
                 type="button"
                 className={`ac-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setPage(1);
+                }}
               >
                 <span>{tab.label}</span>
                 <span className="ac-tab-badge">{getTabCount(tab.id)}</span>
@@ -179,7 +192,10 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
               type="text"
               placeholder="Tìm theo họ tên, email, SĐT, địa chỉ..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               className="ac-search-input"
             />
           </div>
@@ -286,6 +302,43 @@ export default function AdminCustomers({ adminUser, onNavigate, onLogout, onBack
             </table>
           )}
         </div>
+
+        {!loading && !error && pagination.totalPages > 1 && (
+          <div className="aura-pagination">
+            <span className="aura-pagination-info">
+              Trang <strong>{pagination.page}</strong> / {pagination.totalPages} · Tổng{' '}
+              <strong>{pagination.total}</strong> khách hàng
+            </span>
+            <div className="aura-pagination-btns">
+              <button
+                type="button"
+                className="aura-page-btn"
+                disabled={pagination.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Trước
+              </button>
+              {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`aura-page-btn ${pagination.page === p ? 'active' : ''}`}
+                  onClick={() => setPage(p)}
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="aura-page-btn"
+                disabled={pagination.page >= pagination.totalPages}
+                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+              >
+                Sau
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </AdminLayout>
   );

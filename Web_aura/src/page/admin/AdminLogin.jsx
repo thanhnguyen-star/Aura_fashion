@@ -9,10 +9,8 @@ import {
   Lock,
   Check,
 } from 'lucide-react';
-import { saveAuthSession } from '../../utils/api';
+import { API_BASE, saveAuthSession } from '../../utils/api';
 import '../css/adminLogin.css';
-
-const API_BASE = 'http://localhost:5000';
 
 export default function AdminLogin({
   onLoginSuccess,
@@ -86,8 +84,13 @@ export default function AdminLogin({
         return;
       }
 
-      saveAuthSession(data.token, data.admin);
-      onLoginSuccess?.(data.admin, data.token);
+      if (!data.token || !data.user) {
+        setServerError('Phản hồi đăng nhập từ máy chủ không hợp lệ');
+        return;
+      }
+
+      saveAuthSession(data.token, data.user);
+      onLoginSuccess?.(data.user, data.token);
     } catch {
       setServerError('Không thể kết nối máy chủ API. Vui lòng kiểm tra server.');
       setSubmitting(false);

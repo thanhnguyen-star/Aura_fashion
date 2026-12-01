@@ -56,8 +56,8 @@ async function getCustomers(req, res) {
       LEFT JOIN (
         SELECT
           MaTaiKhoan,
-          COUNT(*) AS tongDonHang,
-          SUM(CASE WHEN TrangThai <> 'HUY' AND TrangThaiThanhToan = 'DA_THANH_TOAN' THEN TongThanhToan ELSE 0 END) AS tongChiTieu
+          COALESCE(SUM(CASE WHEN TrangThai <> 'HUY' THEN 1 ELSE 0 END), 0) AS tongDonHang,
+          COALESCE(SUM(CASE WHEN TrangThai <> 'HUY' AND TrangThaiThanhToan = 'DA_THANH_TOAN' THEN TongThanhToan ELSE 0 END), 0) AS tongChiTieu
         FROM DonHang
         GROUP BY MaTaiKhoan
       ) orders ON orders.MaTaiKhoan = tk.MaTaiKhoan

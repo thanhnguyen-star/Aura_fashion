@@ -704,3 +704,77 @@ body {
   border-radius: 50%;
   background-color: #1d53d4;
 }
+
+/* ===== SHARED ADMIN PAGINATION & STATS STRIP ===== */
+.aura-pagination {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background-color: #ffffff;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.aura-pagination-info {
+  font-size: 12.5px;
+  color: #52525b;
+}
+
+.aura-pagination-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.aura-page-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #d4d4d8;
+  border-radius: 4px;
+  background-color: #ffffff;
+  color: #09090b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aura-page-btn.active {
+  background-color: #09090b;
+  color: #ffffff;
+  border-color: #09090b;
+}
+
+.aura-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.aura-stats-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.aura-stat-pill {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #52525b;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aura-stat-pill strong {
+  color: #09090b;
+  font-weight: 700;
+}

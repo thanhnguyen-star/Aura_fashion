@@ -121,32 +121,56 @@ async function syncProductVariants(conn, productId, prodSku, variants = []) {
     normalized.filter((v) => v.maBienThe && existingIds.has(v.maBienThe)).map((v) => v.maBienThe)
   );
 
-  // Xử lý các biến thể bị xóa trên form
-  for (const oldId of existingIds) {
-    if (!keptIds.has(oldId)) {
-      const [[used]] = await conn.query(
-        'SELECT COUNT(*) AS cnt FROM ChiTietDonHang WHERE MaBienThe = ?',
-        [oldId]
+  // Xử lý các biến thể bị xóa trên form (truy vấn & cập nhật theo lô)
+  const removedIds = Array.from(existingIds).filter((oldId) => !keptIds.has(oldId));
+  if (removedIds.length > 0) {
+    const [usedRows] = await conn.query(
+      `SELECT MaBienThe, COUNT(*) AS cnt
+       FROM ChiTietDonHang
+       WHERE MaBienThe IN (${removedIds.map(() => '?').join(',')})
+       GROUP BY MaBienThe`,
+      removedIds
+    );
+    const usedSet = new Set(
+      usedRows.filter((r) => Number(r.cnt) > 0).map((r) => Number(r.MaBienThe))
+    );
+    const softDeleteIds = removedIds.filter((id) => usedSet.has(id));
+    const hardDeleteIds = removedIds.filter((id) => !usedSet.has(id));
+
+    if (softDeleteIds.length > 0) {
+      await conn.query(
+        `UPDATE BienTheSanPham SET DangKinhDoanh = 0, SoLuongTon = 0
+         WHERE MaBienThe IN (${softDeleteIds.map(() => '?').join(',')})`,
+        softDeleteIds
       );
-      if (Number(used.cnt) > 0) {
-        await conn.query(
-          'UPDATE BienTheSanPham SET DangKinhDoanh = 0, SoLuongTon = 0 WHERE MaBienThe = ?',
-          [oldId]
-        );
-      } else {
-        await conn.query('DELETE FROM BienTheSanPham WHERE MaBienThe = ?', [oldId]);
-      }
+    }
+    if (hardDeleteIds.length > 0) {
+      await conn.query(
+        `DELETE FROM BienTheSanPham
+         WHERE MaBienThe IN (${hardDeleteIds.map(() => '?').join(',')})`,
+        hardDeleteIds
+      );
+    }
+  }
+
+  // Kiểm tra trùng SKU theo lô
+  const allSkus = normalized.map((item) => item.sku).filter(Boolean);
+  const existingSkuOwners = new Map();
+  if (allSkus.length > 0) {
+    const [skuRows] = await conn.query(
+      `SELECT MaBienThe, SKU FROM BienTheSanPham WHERE SKU IN (${allSkus.map(() => '?').join(',')})`,
+      allSkus
+    );
+    for (const r of skuRows) {
+      existingSkuOwners.set(r.SKU, Number(r.MaBienThe));
     }
   }
 
   // Cập nhật / thêm mới các biến thể còn lại
   for (const item of normalized) {
     if (item.maBienThe && keptIds.has(item.maBienThe)) {
-      const [dupSku] = await conn.query(
-        'SELECT MaBienThe FROM BienTheSanPham WHERE SKU = ? AND MaBienThe <> ? LIMIT 1',
-        [item.sku, item.maBienThe]
-      );
-      if (dupSku.length > 0) {
+      const ownerId = existingSkuOwners.get(item.sku);
+      if (ownerId && ownerId !== item.maBienThe) {
         const err = new Error(`SKU biến thể "${item.sku}" đã tồn tại.`);
         err.statusCode = 409;
         throw err;
@@ -174,13 +198,10 @@ async function syncProductVariants(conn, productId, prodSku, variants = []) {
         );
       } else {
         let finalSku = item.sku;
-        const [dupSku] = await conn.query(
-          'SELECT MaBienThe FROM BienTheSanPham WHERE SKU = ? LIMIT 1',
-          [finalSku]
-        );
-        if (dupSku.length > 0) {
+        if (existingSkuOwners.has(finalSku)) {
           finalSku = `${finalSku}-${Date.now().toString().slice(-4)}`;
         }
+        existingSkuOwners.set(finalSku, -1);
         await conn.query(
           `INSERT INTO BienTheSanPham (MaSanPham, MaKichThuoc, MaMauSac, SKU, SoLuongTon, DangKinhDoanh)
            VALUES (?, ?, ?, ?, ?, 1)`,
@@ -746,7 +767,7 @@ async function createProduct(req, res) {
     await conn.beginTransaction();
 
     const catRow = await validateLeafCategory(conn, maDanhMuc);
-    const effectivePrint = isPrintEligibleCategory(catRow) && hoTroIn ? 1 : 0;
+    const effectivePrint = hoTroIn ? 1 : 0;
     const accessory = isAccessoryCategory(catRow);
 
     const [dupSku] = await conn.query(
@@ -848,7 +869,7 @@ async function updateProduct(req, res) {
     await conn.beginTransaction();
 
     const catRow = await validateLeafCategory(conn, maDanhMuc);
-    const effectivePrint = isPrintEligibleCategory(catRow) && hoTroIn ? 1 : 0;
+    const effectivePrint = hoTroIn ? 1 : 0;
     const accessory = isAccessoryCategory(catRow);
 
     const [dupSku] = await conn.query(

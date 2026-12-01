@@ -13,7 +13,9 @@ export default function SearchModal({
   onSelectProduct,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [allProducts, setAllProducts] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 8, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
 
@@ -27,6 +29,7 @@ export default function SearchModal({
     }
     const timer = setTimeout(() => {
       setSearchTerm('');
+      setPage(1);
     }, 0);
     return () => clearTimeout(timer);
   }, [isOpen]);
@@ -43,42 +46,44 @@ export default function SearchModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Tải danh sách sản phẩm để tìm kiếm
+  // Tải danh sách sản phẩm phân trang từ backend theo từ khóa
   useEffect(() => {
     if (!isOpen) return;
     let isMounted = true;
-    const fetchList = async () => {
+    const timer = setTimeout(async () => {
       try {
         setLoading(true);
-        const res = await fetch(`${API_BASE}/api/store/products`);
+        const query = new URLSearchParams({
+          page: String(page),
+          limit: '8',
+        });
+        if (searchTerm.trim()) {
+          query.set('search', searchTerm.trim());
+        }
+        const res = await fetch(`${API_BASE}/api/store/products?${query}`);
         const json = await res.json().catch(() => ({}));
         if (isMounted && res.ok && json.success && Array.isArray(json.data)) {
-          setAllProducts(json.data);
+          setProducts(json.data);
+          setPagination(
+            json.pagination || { page, limit: 8, total: json.data.length, totalPages: 1 }
+          );
         }
       } catch (err) {
         console.warn('Lỗi kết nối tải sản phẩm tìm kiếm:', err);
       } finally {
         if (isMounted) setLoading(false);
       }
-    };
+    }, 180);
 
-    fetchList();
     return () => {
       isMounted = false;
+      clearTimeout(timer);
     };
-  }, [isOpen]);
+  }, [isOpen, searchTerm, page]);
 
   if (!isOpen) return null;
 
-  const keyword = searchTerm.trim().toLowerCase();
-  const filteredProducts = keyword
-    ? allProducts.filter((p) => {
-        const name = (p.TenSanPham || p.ten || '').toLowerCase();
-        const code = (p.MaHienThi || '').toLowerCase();
-        const cat = (p.TenDanhMuc || '').toLowerCase();
-        return name.includes(keyword) || code.includes(keyword) || cat.includes(keyword);
-      })
-    : allProducts;
+  const keyword = searchTerm.trim();
 
   return (
     <div className="aura-search-overlay" onClick={onClose}>
@@ -92,7 +97,10 @@ export default function SearchModal({
             className="aura-search-input"
             placeholder="Tìm kiếm áo thun, hoodie, phụ kiện hoặc mã sản phẩm..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
           />
           <button
             type="button"
@@ -108,17 +116,19 @@ export default function SearchModal({
         <div className="aura-search-results">
           {loading ? (
             <div className="aura-search-empty">Đang tải sản phẩm...</div>
-          ) : filteredProducts.length === 0 ? (
+          ) : products.length === 0 ? (
             <div className="aura-search-empty">
               Không tìm thấy sản phẩm nào khớp với từ khóa &ldquo;{searchTerm}&rdquo;.
             </div>
           ) : (
             <>
               <div className="aura-search-count">
-                {keyword ? `Kết quả tìm kiếm (${filteredProducts.length})` : 'Gợi ý sản phẩm nổi bật'}
+                {keyword
+                  ? `Kết quả tìm kiếm (${pagination.total || products.length})`
+                  : `Gợi ý sản phẩm nổi bật (${pagination.total || products.length})`}
               </div>
 
-              {filteredProducts.map((sp) => {
+              {products.map((sp) => {
                 const id = sp.MaSanPham || sp.id;
                 const ten = sp.TenSanPham || sp.ten;
                 const gia = sp.GiaBan || sp.gia;
@@ -166,6 +176,27 @@ export default function SearchModal({
         {/* Footer info */}
         <div className="aura-search-footer">
           <span>Nhấn <strong>ESC</strong> để đóng</span>
+          {pagination.totalPages > 1 && (
+            <div className="aura-search-pager">
+              <button
+                type="button"
+                className="aura-search-pager-btn"
+                disabled={pagination.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Trước
+              </button>
+              <span>Trang {pagination.page}/{pagination.totalPages}</span>
+              <button
+                type="button"
+                className="aura-search-pager-btn"
+                disabled={pagination.page >= pagination.totalPages}
+                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+              >
+                Sau
+              </button>
+            </div>
+          )}
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <span>Xem chi tiết</span>
             <ArrowRight size={12} />

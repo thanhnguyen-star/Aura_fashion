@@ -271,6 +271,65 @@
   opacity: 0.85;
 }
 
+.ao-actions-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ao-btn-delete {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  padding: 7px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.15s;
+}
+
+.ao-btn-delete:hover:not(:disabled) {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}
+
+.ao-btn-delete:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ao-btn-delete-all {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+
+.ao-btn-delete-all:hover:not(:disabled) {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}
+
+.ao-btn-delete-all:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* Modal Chi Tiết Đơn Hàng */
 .ao-modal-backdrop {
   position: fixed;
@@ -398,6 +457,13 @@
   font-weight: 600;
   background: #ffffff;
   outline: none;
+  width: 100%;
+}
+
+.ao-select-status:disabled {
+  background: #f4f4f5;
+  color: #71717a;
+  cursor: not-allowed;
 }
 
 .ao-btn-pay {
@@ -409,11 +475,17 @@
   padding: 8px 12px;
   border-radius: 4px;
   cursor: pointer;
+  width: 100%;
 }
 
-.ao-btn-pay:hover {
+.ao-btn-pay:hover:not(:disabled) {
   background: #10b981;
   color: #ffffff;
+}
+
+.ao-btn-pay:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 /* KHU VỰC IN ẤN CHO XƯỞNG (ARTWORKS) */

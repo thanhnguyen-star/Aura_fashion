@@ -173,7 +173,6 @@ export default function AdminProducts({
     [categories, form.maDanhMuc]
   );
 
-  const isPrintAllowed = Boolean(selectedFormCategory?.printEligible);
   const isAccessoryCategory = Boolean(selectedFormCategory?.isAccessory);
 
   const formColors = useMemo(
@@ -383,7 +382,7 @@ export default function AdminProducts({
       tenSanPham: product.TenSanPham,
       moTa: product.MoTa || '',
       giaBan: String(product.GiaBan),
-      hoTroIn: Boolean(product.HoTroIn && (matchedCat?.printEligible ?? false)),
+      hoTroIn: Boolean(product.HoTroIn),
       noiBat: product.NoiBat,
       dangKinhDoanh: product.DangKinhDoanh,
     });
@@ -744,7 +743,7 @@ export default function AdminProducts({
           ...form,
           maDanhMuc: Number(form.maDanhMuc),
           giaBan: Number(form.giaBan),
-          hoTroIn: isPrintAllowed ? form.hoTroIn : false,
+          hoTroIn: Boolean(form.hoTroIn),
           images: imagesPayload,
           defaultColorId:
             !isAccessoryCategory && effectiveDefaultColorId
@@ -1333,7 +1332,7 @@ export default function AdminProducts({
                       setForm((f) => ({
                         ...f,
                         maDanhMuc: nextId,
-                        hoTroIn: cat?.printEligible ? f.hoTroIn : false,
+                        hoTroIn: editingId ? f.hoTroIn : Boolean(cat?.printEligible),
                       }));
                     }}
                     required
@@ -1839,18 +1838,16 @@ export default function AdminProducts({
                 </div>
 
                 <div className="ap-form-full ap-checkbox-row">
-                  {isPrintAllowed && (
-                    <label className="ap-checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={form.hoTroIn}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, hoTroIn: e.target.checked }))
-                        }
-                      />
-                      Hỗ trợ in DTG &amp; Lụa
-                    </label>
-                  )}
+                  <label className="ap-checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={form.hoTroIn}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, hoTroIn: e.target.checked }))
+                      }
+                    />
+                    Hỗ trợ in DTG &amp; Lụa
+                  </label>
 
                   <label className="ap-checkbox-label">
                     <input

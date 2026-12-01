@@ -12,7 +12,7 @@ import {
   Loader2,
   LogIn,
 } from 'lucide-react';
-import { getAuthToken, triggerUnauthorizedLogout } from '../../utils/api';
+import { API_BASE, getAuthToken, resolveImageUrl, triggerUnauthorizedLogout } from '../../utils/api';
 import '../css/lichSuDonHang.css';
 
 const TABS = [
@@ -41,6 +41,8 @@ export default function LichSuDonHang({
 }) {
   const [currentTab, setCurrentTab] = useState('ALL');
   const [orders, setOrders] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 8, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -51,7 +53,7 @@ export default function LichSuDonHang({
   const [cancelError, setCancelError] = useState('');
   const [toastMessage, setToastMessage] = useState('');
 
-  const fetchOrders = useCallback(async (tab) => {
+  const fetchOrders = useCallback(async (tab, targetPage = 1) => {
     const token = getAuthToken();
     if (!token) {
       setLoading(false);
@@ -61,7 +63,14 @@ export default function LichSuDonHang({
     try {
       setLoading(true);
       setError('');
-      const url = `http://localhost:5000/api/store/my-orders${tab !== 'ALL' ? `?status=${tab}` : ''}`;
+      const query = new URLSearchParams({
+        page: String(targetPage),
+        limit: '8',
+      });
+      if (tab !== 'ALL') {
+        query.set('status', tab);
+      }
+      const url = `${API_BASE}/api/store/my-orders?${query}`;
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -76,6 +85,9 @@ export default function LichSuDonHang({
       }
 
       setOrders(data.data || []);
+      setPagination(
+        data.pagination || { page: targetPage, limit: 8, total: (data.data || []).length, totalPages: 1 }
+      );
     } catch (err) {
       console.error('Lỗi tải đơn hàng:', err);
       setError(err.message || 'Không thể tải đơn hàng');
@@ -86,10 +98,10 @@ export default function LichSuDonHang({
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchOrders(currentTab);
+      fetchOrders(currentTab, page);
     }, 0);
     return () => clearTimeout(timer);
-  }, [currentTab, fetchOrders]);
+  }, [currentTab, page, fetchOrders]);
 
   // Xử lý Hủy đơn hàng
   const handleConfirmCancel = async () => {
@@ -98,7 +110,7 @@ export default function LichSuDonHang({
       setCancelLoading(true);
       setCancelError('');
       const token = getAuthToken();
-      const res = await fetch(`http://localhost:5000/api/store/my-orders/${cancelingOrder.maDonHang}/cancel`, {
+      const res = await fetch(`${API_BASE}/api/store/my-orders/${cancelingOrder.maDonHang}/cancel`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -115,7 +127,7 @@ export default function LichSuDonHang({
       setToastMessage(data.message || 'Đã hủy đơn hàng thành công');
       setCancelingOrder(null);
       setSelectedOrder(null);
-      fetchOrders(currentTab);
+      fetchOrders(currentTab, page);
 
       setTimeout(() => setToastMessage(''), 4000);
     } catch (err) {
@@ -206,7 +218,10 @@ export default function LichSuDonHang({
                   key={tab.id}
                   type="button"
                   className={`lsdh-tab-btn ${currentTab === tab.id ? 'active' : ''}`}
-                  onClick={() => setCurrentTab(tab.id)}
+                  onClick={() => {
+                    setCurrentTab(tab.id);
+                    setPage(1);
+                  }}
                 >
                   {tab.label}
                 </button>
@@ -274,7 +289,7 @@ export default function LichSuDonHang({
                       {ord.items?.map((it) => (
                         <div key={it.maChiTiet} className="lsdh-item-row">
                           <img
-                            src={it.anhSanPham || '/img/nam/den/thun_den_truoc.png'}
+                            src={resolveImageUrl(it.anhSanPham) || '/img/nam/den/thun_den_truoc.png'}
                             alt={it.tenSanPham}
                             className="lsdh-item-thumb"
                           />
@@ -334,6 +349,44 @@ export default function LichSuDonHang({
                     </div>
                   </article>
                 ))}
+              </div>
+            )}
+
+            {!loading && !error && pagination.totalPages > 1 && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  marginTop: '24px',
+                  paddingTop: '16px',
+                  borderTop: '1px solid #e4e4e7',
+                  fontSize: '13px',
+                }}
+              >
+                <span style={{ color: '#52525b' }}>
+                  Trang <strong>{pagination.page}</strong> / {pagination.totalPages} · Tổng{' '}
+                  <strong>{pagination.total}</strong> đơn hàng
+                </span>
+                <div style={{ display: 'inline-flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="lsdh-btn-outline"
+                    disabled={pagination.page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Trang trước
+                  </button>
+                  <button
+                    type="button"
+                    className="lsdh-btn-outline"
+                    disabled={pagination.page >= pagination.totalPages}
+                    onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                  >
+                    Trang sau
+                  </button>
+                </div>
               </div>
             )}
           </>
@@ -400,7 +453,7 @@ export default function LichSuDonHang({
               <div className="lsdh-items-group" style={{ marginBottom: '20px' }}>
                 {selectedOrder.items?.map((it) => (
                   <div key={it.maChiTiet} className="lsdh-item-row" style={{ padding: '8px 0', borderBottom: '1px solid #f4f4f5' }}>
-                    <img src={it.anhSanPham || '/img/nam/den/thun_den_truoc.png'} alt={it.tenSanPham} className="lsdh-item-thumb" />
+                    <img src={resolveImageUrl(it.anhSanPham) || '/img/nam/den/thun_den_truoc.png'} alt={it.tenSanPham} className="lsdh-item-thumb" />
                     <div className="lsdh-item-info">
                       <h4 className="lsdh-item-title">{it.tenSanPham}</h4>
                       <div className="lsdh-item-meta">

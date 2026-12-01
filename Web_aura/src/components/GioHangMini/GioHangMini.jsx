@@ -1,4 +1,5 @@
 import { Trash2, X, Sparkles } from 'lucide-react'
+import { resolveImageUrl } from '../../utils/api.js'
 import './GioHangMini.css'
 
 const dinhDangGia = (gia) => {
@@ -10,6 +11,7 @@ export default function GioHangMini({
   dangMo,
   dongGioHang,
   xoaKhoiGio,
+  capNhatSoLuong,
   onOpenCheckout,
 }) {
   const tongTien = danhSach.reduce(
@@ -50,7 +52,7 @@ export default function GioHangMini({
           ) : (
             danhSach.map((item) => (
               <article className="san-pham-trong-gio" key={item.id}>
-                <img src={item.anh || '/img/nam/den/thun_den_truoc.png'} alt={item.ten} />
+                <img src={resolveImageUrl(item.anh) || '/img/nam/den/thun_den_truoc.png'} alt={item.ten} />
 
                 <div>
                   <h3>{item.ten}</h3>
@@ -78,7 +80,25 @@ export default function GioHangMini({
                       In: {item.printTemplate} ({item.printLocation || 'Trước ngực'})
                     </div>
                   )}
-                  <p>Số lượng: {item.soLuong}</p>
+                  <div className="gio-hang-qty-row">
+                    <button
+                      type="button"
+                      className="gio-hang-qty-btn"
+                      onClick={() => capNhatSoLuong?.(item.id, -1)}
+                      aria-label={`Giảm số lượng ${item.ten}`}
+                    >
+                      -
+                    </button>
+                    <span className="gio-hang-qty-val">{item.soLuong}</span>
+                    <button
+                      type="button"
+                      className="gio-hang-qty-btn"
+                      onClick={() => capNhatSoLuong?.(item.id, 1)}
+                      aria-label={`Tăng số lượng ${item.ten}`}
+                    >
+                      +
+                    </button>
+                  </div>
                   <strong>
                     {dinhDangGia(item.gia * item.soLuong)}
                   </strong>
