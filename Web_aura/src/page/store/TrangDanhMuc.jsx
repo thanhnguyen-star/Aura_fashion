@@ -23,6 +23,52 @@ const DANH_SACH_MAU = [
   { hex: '#E4D8C9', aliases: ['#E4D8C9', '#D6CCC2'], ten: 'Be' },
 ];
 
+function getValidColorHexSet(colorHex) {
+  if (!colorHex) return null;
+  const colorMeta = DANH_SACH_MAU.find(
+    (c) => c.hex.toUpperCase() === String(colorHex).toUpperCase(),
+  );
+  return new Set((colorMeta?.aliases || [colorHex]).map((h) => h.toUpperCase()));
+}
+
+function resolveCardImage(sp, appliedColor) {
+  if (appliedColor && Array.isArray(sp.colorImages) && sp.colorImages.length > 0) {
+    const validHexes = getValidColorHexSet(appliedColor);
+    const matched = sp.colorImages.find(
+      (ci) => ci.anh && validHexes?.has(String(ci.maHex || '').toUpperCase()),
+    );
+    if (matched?.anh) {
+      return resolveImageUrl(matched.anh) || '/img/nam/den/thun_den_truoc.png';
+    }
+  }
+  return resolveImageUrl(sp.AnhDaiDien) || '/img/nam/den/thun_den_truoc.png';
+}
+
+function pickVariantForCart(sp, appliedColor, appliedSize) {
+  const variants = Array.isArray(sp.variants) ? sp.variants : [];
+  if (variants.length === 0) return null;
+
+  let pool = variants;
+  if (appliedColor) {
+    const validHexes = getValidColorHexSet(appliedColor);
+    const colorMatched = variants.filter((v) =>
+      validHexes?.has(String(v.MaHex || '').toUpperCase()),
+    );
+    if (colorMatched.length > 0) pool = colorMatched;
+  }
+
+  if (appliedSize) {
+    const exactInStock = pool.find(
+      (v) => v.TenKichThuoc === appliedSize && Number(v.SoLuongTon) > 0,
+    );
+    if (exactInStock) return exactInStock;
+    const exactAny = pool.find((v) => v.TenKichThuoc === appliedSize);
+    if (exactAny) return exactAny;
+  }
+
+  return pool.find((v) => Number(v.SoLuongTon) > 0) || pool[0] || null;
+}
+
 const BANNER_BY_ROOT = {
   nam: '/img/nam/den/thun_den_truoc.png',
   nu: '/img/nu/be/polo_be_truoc.png',
@@ -322,12 +368,9 @@ export default function TrangDanhMuc({
     }
 
     if (appliedColor) {
-      const colorMeta = DANH_SACH_MAU.find((c) => c.hex === appliedColor);
-      const validHexes = new Set(
-        (colorMeta?.aliases || [appliedColor]).map((h) => h.toUpperCase()),
-      );
+      const validHexes = getValidColorHexSet(appliedColor);
       list = list.filter((sp) =>
-        (sp.colors || []).some((hex) => validHexes.has(String(hex).toUpperCase())),
+        (sp.colors || []).some((hex) => validHexes?.has(String(hex).toUpperCase())),
       );
     }
 
@@ -530,9 +573,11 @@ export default function TrangDanhMuc({
                     aria-label={c.ten}
                     className={`tdm-color-dot ${draftColor === c.hex ? 'active' : ''}`}
                     style={{ backgroundColor: c.hex }}
-                    onClick={() =>
-                      setDraftColor((prev) => (prev === c.hex ? '' : c.hex))
-                    }
+                    onClick={() => {
+                      const nextColor = draftColor === c.hex ? '' : c.hex;
+                      setDraftColor(nextColor);
+                      setAppliedColor(nextColor);
+                    }}
                   />
                 ))}
               </div>
@@ -623,15 +668,16 @@ export default function TrangDanhMuc({
             <div className={`tdm-grid ${viewMode === 'list' ? 'tdm-grid-list' : ''}`}>
               {danhSachLoc.map((sp) => {
                 const isFav = favorites.has(sp.MaSanPham);
+                const cardImg = resolveCardImage(sp, appliedColor);
                 return (
                   <article
                     key={sp.MaSanPham}
                     className="tdm-card"
-                    onClick={() => onSelectProduct?.(sp.MaSanPham)}
+                    onClick={() => onSelectProduct?.(sp.MaSanPham, appliedColor || null)}
                   >
                     <div className="tdm-card-img-wrap">
                       <img
-                        src={resolveImageUrl(sp.AnhDaiDien) || '/img/nam/den/thun_den_truoc.png'}
+                        src={cardImg}
                         alt={sp.TenSanPham}
                         onError={(e) => {
                           e.currentTarget.onerror = null;
@@ -666,14 +712,30 @@ export default function TrangDanhMuc({
                         className="tdm-add-cart-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          themVaoGio({
-                            id: sp.MaSanPham,
-                            productId: sp.MaSanPham,
-                            ten: sp.TenSanPham,
-                            gia: sp.GiaBan,
-                            anh: resolveImageUrl(sp.AnhDaiDien) || '/img/nam/den/thun_den_truoc.png',
-                            size: sp.sizes?.[0] || null,
-                          });
+                          const chosenVariant = pickVariantForCart(sp, appliedColor, appliedSize);
+                          if (chosenVariant) {
+                            themVaoGio({
+                              id: `${sp.MaSanPham}-${chosenVariant.MaBienThe}`,
+                              productId: sp.MaSanPham,
+                              variantId: chosenVariant.MaBienThe,
+                              sku: chosenVariant.SKU,
+                              ten: sp.TenSanPham,
+                              gia: sp.GiaBan,
+                              anh: cardImg,
+                              size: chosenVariant.TenKichThuoc || sp.sizes?.[0] || null,
+                              color: chosenVariant.TenMau || null,
+                              colorHex: chosenVariant.MaHex || null,
+                            });
+                          } else {
+                            themVaoGio({
+                              id: sp.MaSanPham,
+                              productId: sp.MaSanPham,
+                              ten: sp.TenSanPham,
+                              gia: sp.GiaBan,
+                              anh: cardImg,
+                              size: sp.sizes?.[0] || null,
+                            });
+                          }
                         }}
                       >
                         <ShoppingCart size={14} />

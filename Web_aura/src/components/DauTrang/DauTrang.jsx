@@ -19,6 +19,12 @@ const ROOT_BANNER_IMAGE = {
   'phu-kien': '/img/phu-kien/phukien_tui.png',
 }
 
+const DANH_SACH_MENU = [
+  { ten: 'Trang chủ', duongDan: '#trang-chu' },
+  { ten: 'Sản phẩm', duongDan: '#san-pham', hasMegaMenu: true },
+  { ten: 'Cá nhân hóa', duongDan: '#ca-nhan-hoa' },
+]
+
 function IconDonHang() {
   return (
     <svg
@@ -59,20 +65,6 @@ export default function DauTrang({
   const [mobileSubCol, setMobileSubCol] = useState('all')
   const hopTaiKhoanRef = useRef(null)
   const headerRef = useRef(null)
-
-  const danhSachMenu = useMemo(() => {
-    const rootMenus = categoryTree.map((cat) => ({
-      ten: cat.TenDanhMuc,
-      duongDan: `#danh-muc-${cat.Slug}`,
-      categorySlug: cat.Slug,
-    }))
-    return [
-      { ten: 'Trang chủ', duongDan: '#trang-chu' },
-      ...rootMenus,
-      { ten: 'Sản phẩm', duongDan: '#san-pham', hasMegaMenu: true },
-      { ten: 'Cá nhân hóa', duongDan: '#ca-nhan-hoa' },
-    ]
-  }, [categoryTree])
 
   const megaMenuColumns = useMemo(() => {
     return [
@@ -220,7 +212,7 @@ export default function DauTrang({
         </a>
 
         <nav className={`menu-chinh ${dangMoMenu ? 'dang-mo' : ''}`}>
-          {danhSachMenu.map((item) => {
+          {DANH_SACH_MENU.map((item) => {
             if (item.hasMegaMenu) {
               return (
                 <div
@@ -309,13 +301,8 @@ export default function DauTrang({
                 key={item.duongDan}
                 href={item.duongDan}
                 onMouseEnter={() => setMegaMenuOpen(false)}
-                onClick={(e) => {
+                onClick={() => {
                   dongMenu()
-                  if (item.categorySlug) {
-                    e.preventDefault()
-                    onSelectCategory?.(item.categorySlug)
-                    return
-                  }
                   onNavigateStore?.(item.duongDan)
                 }}
               >

@@ -96,6 +96,80 @@ async function getProducts(req, res) {
 
     const [products] = await pool.query(sql, params);
 
+    if (products.length === 0) {
+      return res.json({ success: true, data: [] });
+    }
+
+    const productIds = products.map((p) => p.MaSanPham);
+
+    const [colorImageRows] = await pool.query(
+      `SELECT
+        a.MaSanPham,
+        a.MaMauSac,
+        ms.TenMau,
+        ms.MaHex,
+        a.DuongDan
+      FROM AnhSanPham a
+      INNER JOIN MauSac ms ON ms.MaMauSac = a.MaMauSac
+      WHERE a.MaSanPham IN (?) AND a.MaMauSac IS NOT NULL
+      ORDER BY
+        a.MaSanPham ASC,
+        a.MaMauSac ASC,
+        CASE WHEN COALESCE(a.MatAnh, 'truoc') = 'truoc' THEN 0 ELSE 1 END ASC,
+        a.ThuTu ASC,
+        a.MaAnh ASC`,
+      [productIds]
+    );
+
+    const colorImagesByProduct = new Map();
+    const seenProductColor = new Set();
+    for (const row of colorImageRows) {
+      const key = `${row.MaSanPham}-${row.MaMauSac}`;
+      if (seenProductColor.has(key)) continue;
+      seenProductColor.add(key);
+      if (!colorImagesByProduct.has(row.MaSanPham)) {
+        colorImagesByProduct.set(row.MaSanPham, []);
+      }
+      colorImagesByProduct.get(row.MaSanPham).push({
+        maMauSac: row.MaMauSac,
+        tenMau: row.TenMau,
+        maHex: row.MaHex,
+        anh: row.DuongDan,
+      });
+    }
+
+    const [variantRows] = await pool.query(
+      `SELECT
+        bt.MaSanPham,
+        bt.MaBienThe,
+        bt.SKU,
+        bt.SoLuongTon,
+        kt.TenKichThuoc,
+        ms.TenMau,
+        ms.MaHex
+      FROM BienTheSanPham bt
+      JOIN KichThuoc kt ON kt.MaKichThuoc = bt.MaKichThuoc
+      JOIN MauSac ms ON ms.MaMauSac = bt.MaMauSac
+      WHERE bt.MaSanPham IN (?) AND bt.DangKinhDoanh = 1
+      ORDER BY kt.ThuTu ASC, ms.MaMauSac ASC, bt.MaBienThe ASC`,
+      [productIds]
+    );
+
+    const variantsByProduct = new Map();
+    for (const v of variantRows) {
+      if (!variantsByProduct.has(v.MaSanPham)) {
+        variantsByProduct.set(v.MaSanPham, []);
+      }
+      variantsByProduct.get(v.MaSanPham).push({
+        MaBienThe: v.MaBienThe,
+        SKU: v.SKU,
+        SoLuongTon: Number(v.SoLuongTon),
+        TenKichThuoc: v.TenKichThuoc,
+        TenMau: v.TenMau,
+        MaHex: v.MaHex,
+      });
+    }
+
     res.json({
       success: true,
       data: products.map((p) => ({
@@ -106,6 +180,8 @@ async function getProducts(req, res) {
         HetHang: Number(p.TongTonKho) <= 0,
         sizes: p.SizesList ? p.SizesList.split(',').filter(Boolean) : [],
         colors: p.ColorsList ? p.ColorsList.split(',').filter(Boolean) : [],
+        colorImages: colorImagesByProduct.get(p.MaSanPham) || [],
+        variants: variantsByProduct.get(p.MaSanPham) || [],
       })),
     });
   } catch (err) {

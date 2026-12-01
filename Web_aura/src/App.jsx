@@ -143,6 +143,8 @@ export default function App() {
   const [initialNav] = useState(() => loadInitialNavState(currentUser))
   const [view, setView] = useState(initialNav.view) // 'store' | 'category' | 'product-detail' | 'login' | 'admin' | 'checkout' | 'profile' | 'my-orders'
   const [selectedProductId, setSelectedProductId] = useState(initialNav.selectedProductId)
+  const [selectedProductColor, setSelectedProductColor] = useState(null)
+  const [designContext, setDesignContext] = useState(null)
   const [selectedCategory, setSelectedCategory] = useState(initialNav.selectedCategory)
   const [catalogSub, setCatalogSub] = useState(initialNav.catalogSub)
   const [catalogSort, setCatalogSort] = useState(initialNav.catalogSort)
@@ -245,7 +247,10 @@ export default function App() {
         setView(currentUser ? 'store' : 'login')
         return
       }
-      if (parsed.selectedProductId) setSelectedProductId(parsed.selectedProductId)
+      if (parsed.selectedProductId) {
+        setSelectedProductId(parsed.selectedProductId)
+        setSelectedProductColor(null)
+      }
       if (parsed.adminTab) setAdminTab(parsed.adminTab)
       setView(parsed.view)
     }
@@ -317,14 +322,20 @@ export default function App() {
 
       const newItem = {
         id,
+        productId: sanPham.productId || null,
+        variantId: sanPham.variantId || null,
+        sku: sanPham.sku || null,
         ten: sanPham.name || sanPham.ten || 'Áo thun AURA',
         gia: Number(sanPham.price || sanPham.gia || 0),
         soLuong: Number(sanPham.quantity || sanPham.soLuong || 1),
-        anh: sanPham.printImage || sanPham.productImage || sanPham.anh || '/img/nam/den/thun_den_truoc.png',
+        anh: sanPham.productImage || sanPham.anh || '/img/nam/den/thun_den_truoc.png',
         size: sanPham.size || null,
         color: sanPham.color || null,
+        colorHex: sanPham.colorHex || null,
         printTemplate: sanPham.printTemplate || null,
         printLocation: sanPham.printLocation || null,
+        printTemplateId: sanPham.printTemplateId ?? null,
+        printLocationId: sanPham.printLocationId ?? null,
         hasPrint: Boolean(sanPham.hasPrint),
       }
 
@@ -473,6 +484,7 @@ export default function App() {
             setView('my-orders')
           } else if (muc === 'thiet-ke-png') {
             setSelectedProductId(1)
+            setSelectedProductColor(null)
             setView('product-detail')
           }
         }}
@@ -518,6 +530,7 @@ export default function App() {
         onClose={() => setIsSearchOpen(false)}
         onSelectProduct={(id) => {
           setSelectedProductId(id)
+          setSelectedProductColor(null)
           setView('product-detail')
         }}
       />
@@ -559,8 +572,9 @@ export default function App() {
             }
             window.scrollTo({ top: 0, behavior: 'smooth' })
           }}
-          onSelectProduct={(id) => {
+          onSelectProduct={(id, colorHex = null) => {
             setSelectedProductId(id)
+            setSelectedProductColor(colorHex || null)
             setView('product-detail')
             window.scrollTo({ top: 0, behavior: 'smooth' })
           }}
@@ -597,13 +611,60 @@ export default function App() {
       ) : view === 'product-detail' ? (
         <ChiTietSanPham
           productId={selectedProductId}
+          initialColorHex={selectedProductColor}
           onBackToStore={() => setView('store')}
           onAddToCart={themVaoGio}
           onBuyNow={() => {
             setDangMoGioHang(false)
             setView('checkout')
           }}
+          onStartDesign={(ctx) => {
+            setDesignContext(ctx)
+            setView('design')
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+          }}
         />
+      ) : view === 'design' ? (
+        <section
+          style={{
+            minHeight: '60vh',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '16px',
+            padding: '48px 20px',
+            textAlign: 'center',
+          }}
+        >
+          <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 700, color: '#09090b' }}>
+            Trang thiết kế in ấn đang được phát triển
+          </h1>
+          <button
+            type="button"
+            onClick={() => {
+              if (designContext?.productId) {
+                setSelectedProductId(designContext.productId)
+                setSelectedProductColor(designContext.colorHex || null)
+              }
+              setView('product-detail')
+            }}
+            style={{
+              background: '#09090b',
+              color: '#ffffff',
+              border: 'none',
+              padding: '12px 24px',
+              borderRadius: '2px',
+              fontSize: '13px',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              cursor: 'pointer',
+            }}
+          >
+            Quay lại trang sản phẩm
+          </button>
+        </section>
       ) : (
         <main>
           <Banner />
@@ -621,12 +682,14 @@ export default function App() {
             onViewAllProducts={() => openCatalogPage('all')}
             onSelectProduct={(id) => {
               setSelectedProductId(id)
+              setSelectedProductColor(null)
               setView('product-detail')
             }}
           />
           <CaNhanHoa
             onStartCustomizing={(id = 1) => {
               setSelectedProductId(id)
+              setSelectedProductColor(null)
               setView('product-detail')
             }}
           />

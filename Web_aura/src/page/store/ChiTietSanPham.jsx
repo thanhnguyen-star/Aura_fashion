@@ -3,11 +3,27 @@ import {
   ShoppingBag,
   RefreshCw,
   Sparkles,
-  Search,
+  Plus,
+  Minus,
+  Palette,
+  ImageOff,
 } from 'lucide-react';
-import TuyChonIn from '../../components/TuyChonIn/TuyChonIn';
 import { API_BASE, resolveImageUrl } from '../../utils/api.js';
 import '../css/chiTietSanPham.css';
+
+const COLOR_HEX_GROUPS = [
+  ['#000000', '#111111'],
+  ['#FFFFFF', '#F5F5F4'],
+  ['#E4D8C9', '#D6CCC2'],
+];
+
+const FACE_ORDER = { truoc: 0, sau: 1, zoom: 2 };
+const FACE_LABELS = {
+  truoc: 'Mặt trước',
+  sau: 'Mặt sau',
+  zoom: 'Chi tiết',
+};
+const FALLBACK_PRODUCT_IMAGE = '/img/nam/den/thun_den_truoc.png';
 
 function formatCurrency(val) {
   return new Intl.NumberFormat('vi-VN').format(val || 0) + 'đ';
@@ -15,10 +31,12 @@ function formatCurrency(val) {
 
 export default function ChiTietSanPham({
   productId = 1,
+  initialColorHex = null,
   onBackToStore,
   onAddToCart,
   // eslint-disable-next-line no-unused-vars
   onBuyNow,
+  onStartDesign,
 }) {
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -29,32 +47,39 @@ export default function ChiTietSanPham({
   const [selectedSize, setSelectedSize] = useState(null);
   const [quantity, setQuantity] = useState(1);
 
-  // Lựa chọn tùy biến in: Mẫu in lớn & Logo nhỏ (mặc định Tay áo khi có mẫu lớn)
-  const [printConfig, setPrintConfig] = useState({
-    hasBigPrint: true,
-    bigTemplate: null,
-    hasLogo: true,
-    logoLocation: 'TAY_AO', // 'KHONG_IN' | 'NGUC' | 'TAY_AO'
-    logoTemplate: null,
-  });
-
-  // Trạng thái phóng to (hover zoom) trên mockup áo
-  const [isZooming, setIsZooming] = useState(false);
-  const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
+  // Thư viện ảnh & zoom/pan
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const imgRef = useRef(null);
+  const dragRef = useRef(null);
 
-  const handleMouseMove = useCallback((e) => {
-    if (!imgRef.current) return;
+  const clampPan = useCallback((x, y, scale) => {
+    if (scale <= 1 || !imgRef.current) return { x: 0, y: 0 };
     const rect = imgRef.current.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 100;
-    const y = ((e.clientY - rect.top) / rect.height) * 100;
-    setZoomPos({ x, y });
+    const maxX = Math.max(0, ((scale - 1) * rect.width) / 2);
+    const maxY = Math.max(0, ((scale - 1) * rect.height) / 2);
+    return {
+      x: Math.min(maxX, Math.max(-maxX, x)),
+      y: Math.min(maxY, Math.max(-maxY, y)),
+    };
+  }, []);
+
+  const resetZoomState = useCallback(() => {
+    dragRef.current = null;
+    setIsDragging(false);
+    setZoomScale(1);
+    setPan({ x: 0, y: 0 });
   }, []);
 
   const fetchProductDetail = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
+      resetZoomState();
+      setSelectedImageIndex(0);
+
       const res = await fetch(`${API_BASE}/api/store/products/${productId}`);
       const data = await res.json().catch(() => ({}));
 
@@ -64,9 +89,20 @@ export default function ChiTietSanPham({
 
       setProduct(data.data);
 
-      // Tự động chọn màu sắc và kích thước đầu tiên
+      // Tự động chọn màu sắc theo initialColorHex (nếu khớp biến thể còn hàng) hoặc biến thể đầu tiên
       if (data.data.variants && data.data.variants.length > 0) {
-        const firstVariant = data.data.variants[0];
+        let initialVariant = null;
+        if (initialColorHex) {
+          const upper = String(initialColorHex).toUpperCase();
+          const group = COLOR_HEX_GROUPS.find((g) => g.includes(upper));
+          const validHexes = new Set(group || [upper]);
+          initialVariant = data.data.variants.find(
+            (v) =>
+              validHexes.has(String(v.MaHex || '').toUpperCase()) &&
+              Number(v.SoLuongTon) > 0
+          );
+        }
+        const firstVariant = initialVariant || data.data.variants[0];
         setSelectedColor({
           id: firstVariant.MaMauSac,
           name: firstVariant.TenMau,
@@ -77,27 +113,13 @@ export default function ChiTietSanPham({
           name: firstVariant.TenKichThuoc,
         });
       }
-
-      // Cập nhật mẫu in từ dữ liệu server nếu có
-      if (data.data.printTemplates && data.data.printTemplates.length > 0) {
-        const bigs = data.data.printTemplates.filter(
-          (t) => t.LoaiMau === 'MAU_LON' || t.LoaiMau === 'A3'
-        );
-        const logos = data.data.printTemplates.filter((t) => t.LoaiMau === 'LOGO');
-
-        setPrintConfig((prev) => ({
-          ...prev,
-          bigTemplate: bigs.length > 0 ? bigs[0] : (prev.bigTemplate || data.data.printTemplates[0]),
-          logoTemplate: logos.length > 0 ? logos[0] : (prev.logoTemplate || null),
-        }));
-      }
     } catch (err) {
       console.error('Lỗi tải chi tiết sản phẩm:', err);
       setError(err.message || 'Lỗi kết nối máy chủ');
     } finally {
       setLoading(false);
     }
-  }, [productId]);
+  }, [productId, initialColorHex, resetZoomState]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -149,21 +171,80 @@ export default function ChiTietSanPham({
   const stockCount = activeVariant ? activeVariant.SoLuongTon : 0;
   const isOutOfStock = stockCount <= 0;
 
+  // Ảnh theo màu đang chọn (ưu tiên ảnh của màu, không có thì ảnh dùng chung MaMauSac NULL, sắp xếp truoc -> sau -> zoom)
+  const colorImages = useMemo(() => {
+    const imgs = Array.isArray(product?.images) ? product.images : [];
+    if (imgs.length === 0) return [];
+
+    let matched = [];
+    if (selectedColor?.id != null) {
+      matched = imgs.filter(
+        (img) => img.MaMauSac != null && Number(img.MaMauSac) === Number(selectedColor.id)
+      );
+    }
+
+    if (matched.length === 0) {
+      matched = imgs.filter((img) => img.MaMauSac == null || img.MaMauSac === '');
+    }
+
+    if (matched.length === 0) return [];
+
+    return [...matched].sort((a, b) => {
+      const faceA = FACE_ORDER[(a.MatAnh || 'truoc').toLowerCase()] ?? 99;
+      const faceB = FACE_ORDER[(b.MatAnh || 'truoc').toLowerCase()] ?? 99;
+      if (faceA !== faceB) return faceA - faceB;
+      return Number(a.ThuTu || 0) - Number(b.ThuTu || 0) || Number(a.MaAnh || 0) - Number(b.MaAnh || 0);
+    });
+  }, [product, selectedColor]);
+
+  const safeImageIndex = selectedImageIndex < colorImages.length ? selectedImageIndex : 0;
+  const activeImage = colorImages[safeImageIndex] || null;
+
+  const handleZoomStep = (delta) => {
+    const next = Math.min(3, Math.max(1, Number((zoomScale + delta).toFixed(1))));
+    if (next === zoomScale) return;
+    setZoomScale(next);
+    setPan((prev) => (next <= 1 ? { x: 0, y: 0 } : clampPan(prev.x, prev.y, next)));
+  };
+
+  const handlePointerDown = (e) => {
+    if (zoomScale <= 1) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('button')) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: pan.x,
+      originY: pan.y,
+    };
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (e) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const nextX = drag.originX + (e.clientX - drag.startX);
+    const nextY = drag.originY + (e.clientY - drag.startY);
+    setPan(clampPan(nextX, nextY, zoomScale));
+  };
+
+  const handlePointerEnd = (e) => {
+    const drag = dragRef.current;
+    if (!drag || (e.pointerId !== undefined && drag.pointerId !== e.pointerId)) return;
+    dragRef.current = null;
+    setIsDragging(false);
+  };
+
   // Xử lý Thêm vào giỏ
   const handleAddToCart = () => {
     if (!activeVariant || isOutOfStock) return;
 
-    const hasAnyPrint = Boolean(
-      printConfig.hasBigPrint ||
-      (printConfig.hasLogo && printConfig.logoLocation !== 'KHONG_IN')
-    );
-
-    const primaryTemplate = printConfig.hasBigPrint
-      ? printConfig.bigTemplate
-      : (printConfig.hasLogo ? printConfig.logoTemplate : null);
-
+    const frontImage = colorImages[0] || null;
     const cartItem = {
-      id: `${product.MaSanPham}-${activeVariant.MaBienThe}-${printConfig.hasBigPrint ? printConfig.bigTemplate?.MaMauIn : 'nobig'}-${printConfig.hasLogo ? (printConfig.logoTemplate?.MaMauIn + '-' + printConfig.logoLocation) : 'nologo'}`,
+      id: `${product.MaSanPham}-${activeVariant.MaBienThe}`,
       productId: product.MaSanPham,
       variantId: activeVariant.MaBienThe,
       name: product.TenSanPham,
@@ -173,35 +254,16 @@ export default function ChiTietSanPham({
       colorHex: selectedColor.hex,
       price: product.GiaBan,
       quantity,
-      hasPrint: hasAnyPrint,
-      printLocation: printConfig.logoLocation === 'NGUC' ? 'Ngực' : (printConfig.logoLocation === 'TAY_AO' ? 'Tay áo' : 'Giữa thân áo'),
-      printLocationId: printConfig.logoLocation,
-      printTemplate: primaryTemplate?.TenMauIn || null,
-      printTemplateId: primaryTemplate?.MaMauIn || null,
-      printImage: primaryTemplate?.DuongDanPNG || null,
-      bigTemplate: printConfig.bigTemplate,
-      logoTemplate: printConfig.logoTemplate,
-      logoLocation: printConfig.logoLocation,
-      productImage: resolveImageUrl(product.images?.[0]?.DuongDan) || '/img/nam/den/thun_den_truoc.png',
+      hasPrint: false,
+      printTemplateId: null,
+      printLocationId: null,
+      productImage: frontImage?.DuongDan
+        ? resolveImageUrl(frontImage.DuongDan)
+        : FALLBACK_PRODUCT_IMAGE,
     };
 
     onAddToCart?.(cartItem);
   };
-
-  // Build summary text cho selection
-  const selectionSummary = useMemo(() => {
-    const parts = [];
-    if (printConfig.hasBigPrint && printConfig.bigTemplate) {
-      parts.push(`Mẫu lớn ${printConfig.bigTemplate.TenMauIn} (giữa thân áo)`);
-    }
-    if (printConfig.hasLogo && printConfig.logoLocation !== 'KHONG_IN' && printConfig.logoTemplate) {
-      const locName = printConfig.logoLocation === 'NGUC' ? 'ngực' : 'tay áo';
-      parts.push(`Logo ${printConfig.logoTemplate.TenMauIn} (${locName})`);
-    }
-    return parts.length > 0
-      ? `Đã chọn: ${parts.join(' · ')}`
-      : 'Mẫu in không tính thêm phí';
-  }, [printConfig]);
 
   if (loading) {
     return (
@@ -257,12 +319,13 @@ export default function ChiTietSanPham({
 
         {/* 2 Columns Layout */}
         <div className="ctsp-grid">
-          {/* CỘT TRÁI: Thông tin + Hình ảnh Mockup (Với Hover Zoom) */}
+          {/* CỘT TRÁI: Thông tin + Bộ sưu tập ảnh thật (Thumbnail trái + Zoom/Pan) */}
           <div className="ctsp-left-col">
-            {/* Badge hỗ trợ in */}
-            <span className="ctsp-badge-support">
-              Hỗ trợ in theo mẫu · Không phụ phí in
-            </span>
+            {Boolean(product.HoTroIn) && (
+              <span className="ctsp-badge-support">
+                Hỗ trợ in theo mẫu
+              </span>
+            )}
 
             {/* Tên sản phẩm */}
             <h1 className="ctsp-title">{product.TenSanPham}</h1>
@@ -278,28 +341,98 @@ export default function ChiTietSanPham({
               <p className="ctsp-desc">{product.MoTa}</p>
             )}
 
-            {/* Khung Mockup Preview lớn với hover zoom */}
-            <div
-              className={`ctsp-image-wrapper ${isZooming ? 'zooming' : ''}`}
-              ref={imgRef}
-              onMouseEnter={() => setIsZooming(true)}
-              onMouseLeave={() => setIsZooming(false)}
-              onMouseMove={handleMouseMove}
-              style={isZooming ? { '--zoom-x': `${zoomPos.x}%`, '--zoom-y': `${zoomPos.y}%` } : undefined}
-            >
-              <div className="ctsp-image-inner">
-                <TuyChonIn
-                  colorHex={selectedColor?.hex || '#000000'}
-                  printTemplates={product.printTemplates || []}
-                  printLocations={product.printLocations || []}
-                  printConfig={printConfig}
-                  onPrintChange={setPrintConfig}
-                  mode="preview-only"
-                />
+            {/* Gallery ảnh sản phẩm */}
+            <div className="ctsp-gallery">
+              {colorImages.length > 1 && (
+                <div className="ctsp-thumbs" role="list" aria-label="Ảnh góc nhìn sản phẩm">
+                  {colorImages.map((img, idx) => {
+                    const faceKey = (img.MatAnh || 'truoc').toLowerCase();
+                    const faceLabel = FACE_LABELS[faceKey] || `Ảnh ${idx + 1}`;
+                    return (
+                      <button
+                        key={img.MaAnh || `${faceKey}-${idx}`}
+                        type="button"
+                        className={`ctsp-thumb-btn ${idx === safeImageIndex ? 'active' : ''}`}
+                        aria-label={faceLabel}
+                        aria-current={idx === safeImageIndex ? 'true' : undefined}
+                        onClick={() => {
+                          setSelectedImageIndex(idx);
+                          resetZoomState();
+                        }}
+                      >
+                        <img
+                          src={resolveImageUrl(img.DuongDan) || FALLBACK_PRODUCT_IMAGE}
+                          alt={`${product.TenSanPham} - ${faceLabel}`}
+                          draggable={false}
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                          }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div
+                className={`ctsp-image-wrapper ${zoomScale > 1 ? 'is-zoomed' : ''} ${isDragging ? 'is-dragging' : ''}`}
+                ref={imgRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerEnd}
+                onPointerCancel={handlePointerEnd}
+                onLostPointerCapture={handlePointerEnd}
+              >
+                {activeImage ? (
+                  <>
+                    <div
+                      className="ctsp-image-inner"
+                      style={{
+                        transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoomScale})`,
+                      }}
+                    >
+                      <img
+                        src={resolveImageUrl(activeImage.DuongDan) || FALLBACK_PRODUCT_IMAGE}
+                        alt={product.TenSanPham}
+                        className="ctsp-main-img"
+                        draggable={false}
+                        onDragStart={(e) => e.preventDefault()}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                        }}
+                      />
+                    </div>
+
+                    <div className="ctsp-zoom-controls">
+                      <button
+                        type="button"
+                        className="ctsp-zoom-btn"
+                        aria-label="Thu nhỏ"
+                        disabled={zoomScale <= 1}
+                        onClick={() => handleZoomStep(-0.5)}
+                      >
+                        <Minus size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ctsp-zoom-btn"
+                        aria-label="Phóng to"
+                        disabled={zoomScale >= 3}
+                        onClick={() => handleZoomStep(0.5)}
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="ctsp-image-placeholder">
+                    <ImageOff size={32} strokeWidth={1.5} />
+                    <span>Chưa có ảnh cho màu này</span>
+                  </div>
+                )}
               </div>
-              <button type="button" className="ctsp-zoom-btn" aria-label="Phóng to">
-                <Search size={18} />
-              </button>
             </div>
           </div>
 
@@ -362,7 +495,12 @@ export default function ChiTietSanPham({
                         <div
                           key={color.id}
                           className={`ctsp-swatch-item ${isActive ? 'active' : ''}`}
-                          onClick={() => setSelectedColor(color)}
+                          onClick={() => {
+                            if (selectedColor?.id === color.id) return;
+                            setSelectedColor(color);
+                            setSelectedImageIndex(0);
+                            resetZoomState();
+                          }}
                           title={color.name}
                         >
                           <div className="ctsp-swatch-circle" style={{ backgroundColor: color.hex }} />
@@ -399,35 +537,43 @@ export default function ChiTietSanPham({
               {/* Đường kẻ phân cách */}
               <div className="ctsp-divider" />
 
-              {/* Tùy chọn in - Selector */}
-              <TuyChonIn
-                colorHex={selectedColor?.hex || '#000000'}
-                printTemplates={product.printTemplates || []}
-                printLocations={product.printLocations || []}
-                printConfig={printConfig}
-                onPrintChange={setPrintConfig}
-                mode="selector"
-              />
+              {/* Cụm nút hành động */}
+              <div className="ctsp-action-buttons">
+                <button
+                  type="button"
+                  className="ctsp-btn-add"
+                  disabled={isOutOfStock}
+                  onClick={handleAddToCart}
+                >
+                  <ShoppingBag size={18} />
+                  <span>Thêm Vào Giỏ Hàng — {formatCurrency(product.GiaBan)}</span>
+                </button>
 
-              {/* Tóm tắt lựa chọn */}
-              <div className="ctsp-selection-summary">
-                <Sparkles size={13} />
-                <span>{selectionSummary}</span>
+                <button
+                  type="button"
+                  className="ctsp-btn-design"
+                  onClick={() =>
+                    onStartDesign?.({
+                      productId: product.MaSanPham,
+                      variantId: activeVariant?.MaBienThe || null,
+                      colorId: selectedColor?.id || null,
+                      colorHex: selectedColor?.hex || null,
+                      size: selectedSize?.name || null,
+                    })
+                  }
+                >
+                  <Palette size={17} />
+                  <span>START DESIGN</span>
+                </button>
               </div>
 
-              {/* Nút Thêm Vào Giỏ Hàng lớn */}
-              <button
-                type="button"
-                className="ctsp-btn-add"
-                disabled={isOutOfStock}
-                onClick={handleAddToCart}
-              >
-                <ShoppingBag size={18} />
-                <span>Thêm Vào Giỏ Hàng — {formatCurrency(product.GiaBan)}</span>
-              </button>
-
-              {/* Chú thích nhỏ */}
-              <p className="ctsp-print-note">Mẫu in không tính thêm phí</p>
+              {/* Thông tin sản phẩm */}
+              <div className="ctsp-info-block">
+                <span className="ctsp-option-label">THÔNG TIN SẢN PHẨM</span>
+                <p className="ctsp-info-text">
+                  {product.MoTa || 'Thiết kế tối giản chuẩn AURA Studio, chất liệu chọn lọc và hoàn thiện tỉ mỉ.'}
+                </p>
+              </div>
             </div>
           </div>
         </div>
