@@ -56,7 +56,7 @@ function syncRangeToUrl(rangeKey) {
   const url = new URL(window.location.href);
   if (url.searchParams.get('range') === rangeKey) return;
   url.searchParams.set('range', rangeKey);
-  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 function formatVND(amount, spaceBeforeUnit = false) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from './context/AuthContext.jsx'
 import { API_BASE, AUTH_UNAUTHORIZED_EVENT } from './utils/api.js'
 import Banner from './components/Banner/Banner.jsx'
@@ -29,6 +29,8 @@ import ProtectedRoute from './components/ProtectedRoute/ProtectedRoute.jsx'
 import './App.css'
 
 const NAV_STORAGE_KEY = 'aura_nav_state'
+// Cờ đánh dấu mục lịch sử do chính ứng dụng tạo (pushState) -> chắc chắn có trang trước trong web
+const HISTORY_FLAG = 'auraNav'
 const CART_STORAGE_KEY = 'aura_cart_items'
 const VALID_VIEWS = new Set([
   'store',
@@ -165,6 +167,7 @@ export default function App() {
   const [authModalMode, setAuthModalMode] = useState('login')
   const [sessionNotice, setSessionNotice] = useState('')
   const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const isFirstNavSyncRef = useRef(true)
 
   useEffect(() => {
     try {
@@ -203,20 +206,24 @@ export default function App() {
     else if (view === 'login') targetHash = '#dang-nhap'
     else if (view === 'admin') targetHash = `#admin/${adminTab}`
 
-    if (targetHash) {
-      if (window.location.hash !== targetHash) {
-        window.history.replaceState(
-          null,
-          '',
-          `${window.location.pathname}${window.location.search}${targetHash}`,
-        )
+    // Lần chạy đầu (tải trang / F5): chỉ chuẩn hoá URL, không tạo thêm mục lịch sử.
+    // Các lần sau (người dùng chuyển trang trong web): pushState để nút Back / Alt+← quay về đúng trang trước.
+    const isFirstSync = isFirstNavSyncRef.current
+    isFirstNavSyncRef.current = false
+
+    const syncUrl = (hash) => {
+      const nextUrl = `${window.location.pathname}${window.location.search}${hash}`
+      if (isFirstSync) {
+        window.history.replaceState(window.history.state, '', nextUrl)
+      } else {
+        window.history.pushState({ [HISTORY_FLAG]: true }, '', nextUrl)
       }
+    }
+
+    if (targetHash) {
+      if (window.location.hash !== targetHash) syncUrl(targetHash)
     } else if (isRouteHash(window.location.hash)) {
-      window.history.replaceState(
-        null,
-        '',
-        `${window.location.pathname}${window.location.search}`,
-      )
+      syncUrl('')
     }
   }, [
     view,
@@ -273,10 +280,17 @@ export default function App() {
     setCatalogSort(options.sort || 'popular')
     setCatalogNavKey((prev) => prev + 1)
     setView('category')
-    if (window.location.hash !== '#san-pham') {
-      window.history.replaceState(null, '', '#san-pham')
-    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // Quay lại đúng trang trước đó (giống nút Back của trình duyệt).
+  // Nếu không có trang trước trong web (vd: mở thẳng link chi tiết sản phẩm) thì dùng phương án dự phòng.
+  const goBack = (fallback) => {
+    if (window.history.state?.[HISTORY_FLAG]) {
+      window.history.back()
+    } else {
+      fallback()
+    }
   }
 
   useEffect(() => {
@@ -507,13 +521,6 @@ export default function App() {
         onSelectCategory={(slug, options) => openCatalogPage(slug, options)}
         onNavigateStore={(hash) => {
           setView('store')
-          if (window.location.hash === '#san-pham') {
-            window.history.replaceState(
-              null,
-              '',
-              `${window.location.pathname}${window.location.search}`,
-            )
-          }
           setTimeout(() => {
             if (!hash || hash === '#trang-chu') {
               window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -577,13 +584,6 @@ export default function App() {
           onChangeCategory={(slug) => openCatalogPage(slug)}
           onBackToStore={() => {
             setView('store')
-            if (window.location.hash === '#san-pham') {
-              window.history.replaceState(
-                null,
-                '',
-                `${window.location.pathname}${window.location.search}`,
-              )
-            }
             window.scrollTo({ top: 0, behavior: 'smooth' })
           }}
           onSelectProduct={(id, colorHex = null) => {
@@ -627,6 +627,7 @@ export default function App() {
           productId={selectedProductId}
           initialColorHex={selectedProductColor}
           onBackToStore={() => setView('store')}
+          onGoBack={() => goBack(() => setView('store'))}
           onAddToCart={themVaoGio}
           onBuyNow={() => {
             setDangMoGioHang(false)

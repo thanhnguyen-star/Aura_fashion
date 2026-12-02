@@ -7,6 +7,7 @@ import {
   Minus,
   Palette,
   ImageOff,
+  ArrowLeft,
 } from 'lucide-react';
 import { API_BASE, resolveImageUrl } from '../../utils/api.js';
 import '../css/chiTietSanPham.css';
@@ -33,6 +34,7 @@ export default function ChiTietSanPham({
   productId = 1,
   initialColorHex = null,
   onBackToStore,
+  onGoBack,
   onAddToCart,
   // eslint-disable-next-line no-unused-vars
   onBuyNow,
@@ -302,20 +304,32 @@ export default function ChiTietSanPham({
   return (
     <div className="ctsp-shell">
       <div className="ctsp-container">
-        {/* Breadcrumb Navigation */}
-        <nav className="ctsp-breadcrumb">
+        {/* Nút quay lại + Breadcrumb Navigation */}
+        <div className="ctsp-topbar">
           <button
             type="button"
-            className="ctsp-bc-link"
-            onClick={onBackToStore}
+            className="ctsp-back-btn"
+            onClick={onGoBack || onBackToStore}
+            aria-label="Quay lại trang trước"
           >
-            TRANG CHỦ
+            <ArrowLeft size={15} />
+            <span>Quay lại</span>
           </button>
-          <span className="ctsp-bc-sep">/</span>
-          <span className="ctsp-bc-link">{product.TenDanhMuc || 'Áo thun'}</span>
-          <span className="ctsp-bc-sep">/</span>
-          <span className="ctsp-bc-current">{product.TenSanPham}</span>
-        </nav>
+
+          <nav className="ctsp-breadcrumb">
+            <button
+              type="button"
+              className="ctsp-bc-link"
+              onClick={onBackToStore}
+            >
+              TRANG CHỦ
+            </button>
+            <span className="ctsp-bc-sep">/</span>
+            <span className="ctsp-bc-link">{product.TenDanhMuc || 'Áo thun'}</span>
+            <span className="ctsp-bc-sep">/</span>
+            <span className="ctsp-bc-current">{product.TenSanPham}</span>
+          </nav>
+        </div>
 
         {/* 2 Columns Layout */}
         <div className="ctsp-grid">
